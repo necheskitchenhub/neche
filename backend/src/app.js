@@ -30,7 +30,7 @@ function isAllowedOrigin(origin) {
   if (config.frontendOrigins.includes(origin)) return true;
   if (config.frontendUrl && origin === config.frontendUrl) return true;
   // Allow the Vercel frontend explicitly during setup.
-  if (origin === 'https://nechekitchen.vercel.app') return true;
+  if (origin === 'https://nechekitchen.vercel.app' || origin === 'https://neche-wine.vercel.app') return true;
   try {
     const url = new URL(origin);
     if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return true;
