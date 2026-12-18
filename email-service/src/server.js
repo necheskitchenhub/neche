@@ -238,7 +238,9 @@ app.post('/send', async (req, res) => {
   const { to, template = 'custom', subject, data = {}, text, html } = req.body || {};
   if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(to))) return res.status(400).json({ error: 'A valid recipient email (to) is required' });
 
-  const messageHtml = html || (await render(template, data));
+  const rendered = html ? null : await render(template, data);
+  const messageHtml = html || rendered?.html;
+  const messageSubject = subject || rendered?.subject || "Neche's Kitchen";
   if (!messageHtml) return res.status(400).json({ error: `Unknown template or missing text/html: ${template}` });
 
   try {
@@ -251,7 +253,7 @@ app.post('/send', async (req, res) => {
       body: JSON.stringify({
         from: mailFrom(),
         to: [String(to)],
-        subject: subject || "Neche's Kitchen",
+        subject: messageSubject,
         html: messageHtml,
       }),
       signal: AbortSignal.timeout(15000),
