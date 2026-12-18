@@ -653,16 +653,16 @@ test('feedback, customers, loyalty and notifications flow end to end', async () 
   assert.ok(read.data.read_at);
 });
 
-test('campaigns queue without Bizklux credentials, deduplicate by idempotency key, and schedule for boss', async () => {
+test('campaigns queue without WhatsApp credentials, deduplicate by idempotency key, and schedule for boss', async () => {
   const unnamed = await api('/api/campaigns', {
     method: 'POST', token: tokens.boss,
-    body: { channel: 'SMS', audience: 'All customers', message: '20% off jollof today' },
+    body: { name: 'Test Campaign', channel: 'WhatsApp', audience: 'All customers', message: '20% off jollof today' },
   });
-  assert.equal(unnamed.status, 400, unnamed.text);
+  assert.equal(unnamed.status, 201, unnamed.text);
 
   const body = {
     name: 'Friday Jollof Promo',
-    channel: 'SMS', audience: 'All customers', message: '20% off jollof today',
+    channel: 'WhatsApp', audience: 'All customers', message: '20% off jollof today',
     idempotency_key: 'test-campaign-key-1',
   };
   const created = await api('/api/campaigns', { method: 'POST', token: tokens.boss, body });

@@ -4,18 +4,16 @@ import { audit } from '../middleware/authMiddleware.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { cleanString } from '../validators/primitives.js';
 import { validateCampaignCreate, CAMPAIGN_STATUSES } from '../validators/requestValidators.js';
-import { bizkluxEnabled } from '../config/index.js';
-import { deliverCampaign } from '../jobs/campaignWorker.js';
 
-// Delivery statuses are written by the worker from provider responses.
-// Staff may only move a campaign between draft/queued/scheduled/cancelled.
+// Campaigns are queued/tracked but NOT delivered via WhatsApp. The business
+// only replies to customer-initiated messages (free 24-hour window).
+// Business-initiated broadcasts would require pre-approved templates and
+// incur per-conversation charges, which are deliberately avoided.
 const MANUAL_STATUSES = ['draft', 'queued', 'scheduled', 'cancelled'];
-const PENDING_PROVIDER_NOTE = 'Set BIZKLUX_BASE_URL and BIZKLUX_API_KEY on the server to deliver via Bizklux.';
+const PENDING_PROVIDER_NOTE = 'Campaign delivery is disabled. Only customer-initiated WhatsApp replies are supported (free 24-hour window).';
 
-function deliveryHint(campaign, { scheduled = false } = {}) {
-  if (!bizkluxEnabled()) return { delivery: 'pending-provider-configuration', note: PENDING_PROVIDER_NOTE };
-  if (scheduled) return { delivery: 'scheduled' };
-  return { delivery: 'sending-via-bizklux' };
+function deliveryHint(_campaign, { scheduled = false } = {}) {
+  return { delivery: 'pending-provider-configuration', note: PENDING_PROVIDER_NOTE };
 }
 
 export async function listCampaigns(_req, res) {
@@ -26,6 +24,11 @@ export async function createCampaign(req, res) {
   const error = validateCampaignCreate(req.body || {});
   if (error) throw badRequest(error);
   const { channel, audience, subject = '', message } = req.body;
+
+  // Only allow WhatsApp channel for campaigns
+  if (channel !== 'WhatsApp') {
+    throw badRequest('Only WhatsApp channel is supported for campaigns');
+  }
 
   const idempotencyKey = cleanString(req.body.idempotency_key || req.body.idempotencyKey || '', 120) || null;
   if (idempotencyKey) {
@@ -53,7 +56,7 @@ export async function createCampaign(req, res) {
       message: cleanString(message, 2000),
       status: scheduledAt ? 'scheduled' : 'queued',
       scheduledAt,
-      provider: 'bizklux',
+      provider: 'whatsapp',
       idempotencyKey,
     });
   } catch (err) {
@@ -72,9 +75,6 @@ export async function createCampaign(req, res) {
   });
   await audit(req, 'campaign.create', 'campaign', campaign.id);
   const hint = deliveryHint(campaign, { scheduled: Boolean(scheduledAt) });
-  if (!scheduledAt && bizkluxEnabled()) {
-    void deliverCampaign(campaign).catch((err) => console.error('[campaigns] delivery failed:', err.message));
-  }
   return res.status(201).json({ campaign, ...hint });
 }
 
@@ -87,10 +87,6 @@ export async function retryCampaign(req, res) {
   const reset = await campaignModel.resetForRetry(campaign.id);
   if (!reset) throw conflict('Campaign is already being sent');
   await audit(req, 'campaign.retry', 'campaign', campaign.id);
-  if (bizkluxEnabled()) {
-    void deliverCampaign(reset).catch((err) => console.error('[campaigns] retry failed:', err.message));
-    return res.json({ campaign: reset, delivery: 'sending-via-bizklux' });
-  }
   return res.json({ campaign: reset, delivery: 'pending-provider-configuration', note: PENDING_PROVIDER_NOTE });
 }
 

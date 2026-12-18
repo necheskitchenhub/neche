@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { config, bizkluxEnabled, emailEnabled, paystackEnabled } from './config/index.js';
+import { config, emailEnabled, paystackEnabled, whatsappEnabled } from './config/index.js';
 import { pool } from './config/db.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { rateLimit } from './middleware/rateLimit.js';
@@ -22,6 +22,7 @@ import customersRoutes from './routes/customers.js';
 import settingsRoutes from './routes/settings.js';
 import paymentsRoutes from './routes/payments.js';
 import uploadsRoutes, { uploadsRoot } from './routes/uploads.js';
+import whatsappRoutes from './routes/whatsapp.js';
 import cartRoutes from './routes/cart.js';
 
 function isAllowedOrigin(origin) {
@@ -131,7 +132,7 @@ export function createApp() {
         database: 'connected',
         integrations: {
           email: emailEnabled(),
-          sms: bizkluxEnabled(),
+          whatsapp: whatsappEnabled(),
           payments: paystackEnabled(),
           cloudinary: Boolean(process.env.CLOUDINARY_URL || (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)),
         },
@@ -157,6 +158,10 @@ export function createApp() {
   // Uploaded files (menu images). Only validated image uploads land here.
   fs.mkdirSync(uploadsRoot, { recursive: true });
   app.use('/uploads', express.static(uploadsRoot, { maxAge: '7d', index: false }));
+
+  // WhatsApp Cloud API webhook (customer-initiated messages).
+  // Meta calls this directly — no auth/rate limiting.
+  app.use('/api/whatsapp', whatsappRoutes);
 
   // Per-route rate limiting (stricter on expensive/write endpoints).
   app.use('/api/auth', rateLimitAuth, authRoutes);

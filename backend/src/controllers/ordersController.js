@@ -9,7 +9,7 @@ import { validateOrderCreate, validateOrderStatus } from '../validators/requestV
 import { newTrackingCode } from '../utils/authCrypto.js';
 import { priceOrderItems, promoDiscountFor, deliveryFeeFor, recordOrderCustomer } from '../services/orderService.js';
 import { notifyOrderStatusEmail } from '../services/emailService.js';
-import { notifyOrderPhone } from '../services/bizkluxService.js';
+import { sendOrderStatusUpdate } from '../services/whatsappFollowup.js';
 import { createOrderQrPayload, hashOrderQrPayload, qrExpiry, verifyOrderQrPayload } from '../services/orderQrService.js';
 
 // Phase 6 workflow (backend-enforced, no arbitrary transitions):
@@ -214,9 +214,6 @@ export async function createOrder(req, res) {
     });
   }
   await recordOrderCustomer({ customerName: body.customer_name, customerPhone: body.customer_phone, customerEmail: body.customer_email, customerUserId: req.user?.role === 'customer' ? req.user.sub : null, total });
-  if (order.channel !== 'POS') {
-    notifyOrderPhone(order, `Hello ${order.customer_name}, your Neche's Kitchen order ${order.tracking_code} has been received. We will update you as it is prepared.`);
-  }
   return res.status(201).json(publicOrder(order));
 }
 
@@ -261,7 +258,7 @@ export async function confirmOrderQr(req, res) {
   });
   await audit(req, fulfilment === 'Pickup' ? 'order.pickup_qr_confirmed' : 'order.delivery_qr_confirmed', 'order', updated.id);
   notifyOrderStatusEmail(updated);
-  notifyOrderPhone(updated, `Hello ${updated.customer_name}, your Neche's Kitchen order ${updated.tracking_code || updated.id} has been confirmed as ${updated.status}.`);
+  void sendOrderStatusUpdate(updated);
   return res.json({ confirmed: true, order: publicOrder(updated) });
 }
 
@@ -340,6 +337,6 @@ export async function setOrderStatus(req, res) {
   });
   await audit(req, status === 'Cancelled' ? 'order.cancel' : 'order.status', 'order', req.params.id);
   notifyOrderStatusEmail(updated);
-  notifyOrderPhone(updated, `Hello ${updated.customer_name}, your Neche's Kitchen order ${updated.tracking_code || updated.id} is now ${updated.status}. Thank you!`);
+  void sendOrderStatusUpdate(updated);
   return res.json(publicOrder(updated));
 }

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
-import { settingsApi } from '../../lib/api';
+import { Download, SlidersHorizontal, Filter } from 'lucide-react';
+import { settingsApi, ordersApi, outletsApi, mapApiOrder, padDateRange } from '../../lib/api';
+import { generateSalesSummaryPdf, generateSalesBookPdf } from '../../lib/salesBookPdf';
+import { OutletSelect } from '../../admin/components/OutletSelect';
+import { DateRangePicker } from '../../admin/components/DateRangePicker';
+import type { DateRange } from '../../admin/components/DateRangePicker';
 
 type ReportsProps = { flash: (msg: string) => void };
 const money = (n: unknown) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
@@ -20,26 +24,79 @@ const num = (v: unknown) => Number(v) || 0;
 
 export function ReportsPage({ flash }: ReportsProps) {
   const [presetIdx, setPresetIdx] = useState(2);
+  const [selectedOutlet, setSelectedOutlet] = useState('All outlets');
+  const [outletNames, setOutletNames] = useState<string[]>([]);
+  const [outletLoadError, setOutletLoadError] = useState('');
+  const [customRange, setCustomRange] = useState<DateRange | null>(null);
   const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [orders, setOrders] = useState<ReturnType<typeof mapApiOrder>[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    outletsApi.list()
+      .then((res) => {
+        if (!cancelled) setOutletNames(res.filter((o) => !o.archived_at).map((o) => o.name).filter(Boolean));
+        if (!cancelled) setOutletLoadError('');
+      })
+      .catch((err) => {
+        if (!cancelled) setOutletLoadError(err instanceof Error ? err.message : 'Could not load outlets.');
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError('');
     setData(null);
-    const { from, to } = PRESETS[presetIdx].range();
-    settingsApi.reports({ from, to })
-      .then((report) => { if (!cancelled) setData(report); })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? `Could not load reports: ${err.message}` : 'Could not load reports from the server.');
+    setOrders([]);
+    
+    // Determine date range: custom range overrides preset
+    const { from, to } = customRange || PRESETS[presetIdx].range();
+
+    // Fetch report data and orders in parallel
+    const reportPromise = settingsApi.reports({
+      from,
+      to,
+      outlet: selectedOutlet === 'All outlets' ? undefined : selectedOutlet,
+    });
+
+    const wide = padDateRange(from, to);
+    const ordersPromise = ordersApi.list({
+      from: wide.from,
+      to: wide.to,
+      outlet: selectedOutlet === 'All outlets' ? undefined : selectedOutlet,
+    });
+
+    Promise.allSettled([reportPromise, ordersPromise])
+      .then(([reportResult, ordersResult]) => {
+        if (cancelled) return;
+        if (reportResult.status === 'fulfilled') {
+          setData(reportResult.value);
+        } else {
+          setError(reportResult.reason instanceof Error
+            ? `Could not load reports: ${reportResult.reason.message}`
+            : 'Could not load reports from the server.');
+        }
+        if (ordersResult.status === 'fulfilled') {
+          setOrders(ordersResult.value.map(mapApiOrder));
+        } else {
+          setOrders([]);
         }
       })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
     return () => { cancelled = true; };
-  }, [presetIdx]);
+  }, [presetIdx, selectedOutlet, customRange]);
+
+  // Helper to get the active range for PDF exports
+  const getActiveRange = useMemo(() => {
+    return customRange || PRESETS[presetIdx].range();
+  }, [presetIdx, customRange]);
 
   const metrics = (data?.metrics || {}) as Row;
   const byOutlet = ((data?.byOutlet || []) as Row[]);
@@ -64,39 +121,34 @@ export function ReportsPage({ flash }: ReportsProps) {
     { label: 'VIP customers', value: String(num(customerStats.vip_customers)), note: '10+ orders (all time basis in range builder)' },
   ], [metrics, paymentSummary, customerStats]);
 
-  const exportCsv = () => {
-    if (!data) return;
-    const lines: string[][] = [];
-    lines.push(['Neche\'s Kitchen report', String(range.from || ''), String(range.to || '')]);
-    lines.push(['Metric', 'Value']);
-    for (const c of cards) lines.push([c.label, c.value.replace('₦', '')]);
-    lines.push([]);
-    lines.push(['Daily sales', 'Orders', 'Revenue']);
-    for (const t of trend) lines.push([String(t.date), String(num(t.orders)), String(Math.round(num(t.revenue)))]);
-    lines.push([]);
-    lines.push(['Weekly sales', 'Orders', 'Revenue']);
-    for (const t of trendWeekly) lines.push([String(t.period), String(num(t.orders)), String(Math.round(num(t.revenue)))]);
-    lines.push([]);
-    lines.push(['Monthly sales', 'Orders', 'Revenue']);
-    for (const t of trendMonthly) lines.push([String(t.period), String(num(t.orders)), String(Math.round(num(t.revenue)))]);
-    lines.push([]);
-    lines.push(['Outlet comparison', 'Orders', 'Revenue', 'Completed', 'Cancelled']);
-    for (const o of byOutlet) lines.push([String(o.outlet_name), String(num(o.orders)), String(Math.round(num(o.revenue))), String(num(o.completed_orders)), String(num(o.cancelled_orders))]);
-    lines.push([]);
-    lines.push(['Payment summary by status', 'Orders', 'Amount']);
-    for (const p of payByStatus) lines.push([String(p.status), String(num(p.orders)), String(Math.round(num(p.amount)))]);
-    lines.push([]);
-    lines.push(['Paid orders by method', 'Orders', 'Amount']);
-    for (const p of payByMethod) lines.push([String(p.method), String(num(p.orders)), String(Math.round(num(p.amount)))]);
-    lines.push([]);
-    lines.push(['Best-selling products', 'Qty sold', 'Revenue']);
-    for (const p of bestSelling) lines.push([String(p.name), String(num(p.qty)), String(Math.round(num(p.revenue)))]);
-    const csv = lines.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = 'neches-kitchen-report.csv'; a.click();
-    URL.revokeObjectURL(url);
-    flash('Report exported to CSV.');
+  const exportSalesSummaryPdf = () => {
+    if (!data || orders.length === 0) return;
+    try {
+      const { from, to } = getActiveRange;
+      const range = (from && to) ? { from, to } : null;
+      generateSalesSummaryPdf(orders, selectedOutlet, range).save(
+        `neches-kitchen-sales-summary-${from || 'all'}-to-${to || 'all'}.pdf`
+      );
+      flash('Sales summary PDF downloaded.');
+    } catch (err) {
+      console.error('PDF generation failed:', err);
+      flash('Failed to generate sales summary PDF.');
+    }
+  };
+
+  const exportSalesBookPdf = () => {
+    if (!data || orders.length === 0) return;
+    try {
+      const { from, to } = getActiveRange;
+      const range = (from && to) ? { from, to } : null;
+      generateSalesBookPdf(orders, selectedOutlet, range).save(
+        `neches-kitchen-sales-book-${from || 'all'}-to-${to || 'all'}.pdf`
+      );
+      flash('Sales book PDF downloaded.');
+    } catch (err) {
+      console.error('PDF generation failed:', err);
+      flash('Failed to generate sales book PDF.');
+    }
   };
 
   const trendTable = (title: string, rows: Row[], keyName: string) => (
@@ -119,14 +171,31 @@ export function ReportsPage({ flash }: ReportsProps) {
         <div>
           <span className="eyebrow">REPORTS · ANALYTICS</span>
           <h2>Business reports</h2>
-          <p>Daily, weekly and monthly sales, outlet comparison, payments, best-sellers and customer statistics. {range.from ? `${String(range.from)} → ${String(range.to)}` : ''}</p>
+          <p>Daily, weekly and monthly sales, outlet comparison, payments, best-sellers and customer statistics.</p>
         </div>
-        <button className="outline-btn" onClick={exportCsv} disabled={!data}><Download size={15} /> Export CSV</button>
       </div>
 
-      <div className="category-pills" style={{ marginBottom: 16 }}>
-        {PRESETS.map((p, i) => <button key={p.label} className={presetIdx === i ? 'chosen' : ''} onClick={() => setPresetIdx(i)}>{p.label}</button>)}
-      </div>
+      {outletLoadError && <p className="form-notice">Could not load outlet filters: {outletLoadError}</p>}
+      <section className="boss-filter-row" aria-label="Business report filters">
+        <div className="boss-filter-heading">
+          <span><Filter size={17} /></span>
+          <div><b>Filter report</b><small>Choose an outlet and reporting period</small></div>
+        </div>
+        <div className="boss-filter-controls">
+          <OutletSelect value={selectedOutlet} onChange={setSelectedOutlet} outlets={outletNames} />
+          <DateRangePicker value={customRange} onApply={setCustomRange} placeholder="Select date range" />
+        </div>
+        <div className="boss-filter-quick">
+          <span>QUICK RANGE</span>
+          <div className="boss-preset-row">
+            {PRESETS.map((p, i) => (
+              <button key={p.label} type="button" className={presetIdx === i && !customRange ? 'active' : ''} onClick={() => { setPresetIdx(i); setCustomRange(null); }}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {loading && <p style={{ color: '#9aaa9f' }}>Loading report…</p>}
       {error && <p className="form-notice">{error}</p>}
@@ -180,6 +249,81 @@ export function ReportsPage({ flash }: ReportsProps) {
             {bestSelling.length === 0 && <p style={{ padding: '0 20px 18px', color: '#9aaa9f' }}>No product sales in this period.</p>}
           </section>
         </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {data && (
+            <>
+              <button
+                type="button"
+                className="export-pdf-card"
+                onClick={exportSalesSummaryPdf}
+                disabled={orders.length === 0}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 12,
+                  padding: '18px 24px',
+                  background: 'linear-gradient(90deg, #126344 0%, #1a7a52 100%)',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 10,
+                  cursor: orders.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: orders.length === 0 ? 0.6 : 1,
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                  boxShadow: '0 4px 14px rgba(18, 99, 68, 0.25)',
+                  fontSize: 15,
+                  fontWeight: 600,
+                  textAlign: 'center',
+                }}
+                onMouseEnter={(e) => { if (orders.length > 0) { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 6px 20px rgba(18, 99, 68, 0.35)'; } }}
+                onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 14px rgba(18, 99, 68, 0.25)'; }}
+              >
+                <Download size={20} />
+                <span>Download Sales Summary PDF</span>
+                <span style={{ opacity: 0.8, fontSize: 13, fontWeight: 400 }}>
+                  ({orders.length} orders in selected period)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="export-pdf-card"
+                onClick={exportSalesBookPdf}
+                disabled={orders.length === 0}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 12,
+                  padding: '18px 24px',
+                  background: 'linear-gradient(90deg, #0f4d35 0%, #126344 100%)',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 10,
+                  cursor: orders.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: orders.length === 0 ? 0.6 : 1,
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                  boxShadow: '0 4px 14px rgba(15, 77, 53, 0.25)',
+                  fontSize: 15,
+                  fontWeight: 600,
+                  textAlign: 'center',
+                }}
+                onMouseEnter={(e) => { if (orders.length > 0) { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 6px 20px rgba(15, 77, 53, 0.35)'; } }}
+                onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 14px rgba(15, 77, 53, 0.25)'; }}
+              >
+                <Download size={20} />
+                <span>Download Sales Book PDF</span>
+                <span style={{ opacity: 0.8, fontSize: 13, fontWeight: 400 }}>
+                  (Detailed orders · {orders.length} records)
+                </span>
+              </button>
+            </>
+          )}
+        </div>
+
       </>}
     </div>
   );

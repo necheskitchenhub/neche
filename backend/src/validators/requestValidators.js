@@ -51,13 +51,12 @@ export function validateOutletCreate(body = {}) {
   if (!isNonEmptyString(body.name) || !isNonEmptyString(body.address)) return 'name and address are required';
   return null;
 }
-export const CAMPAIGN_CHANNELS = ['WhatsApp', 'SMS', 'Email'];
+export const CAMPAIGN_CHANNELS = ['WhatsApp'];
 export function validateCampaignCreate(body = {}) {
   if (!isNonEmptyString(body.name) || !isNonEmptyString(body.channel) || !isNonEmptyString(body.audience) || !isNonEmptyString(body.message)) {
     return 'name, channel, audience and message are required';
   }
-  if (!CAMPAIGN_CHANNELS.includes(body.channel)) return 'channel must be WhatsApp, SMS or Email';
-  if (body.channel === 'Email' && !isNonEmptyString(body.subject)) return 'An email subject is required for email campaigns';
+  if (!CAMPAIGN_CHANNELS.includes(body.channel)) return 'channel must be WhatsApp';
   return null;
 }
 export function validateNotificationCreate(body = {}) {

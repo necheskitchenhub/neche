@@ -1,8 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
-import { Search, Download, ChevronRight, X, Plus } from 'lucide-react';
-import { customersApi, mapApiOrder } from '../../lib/api';
-import type { ApiOrder } from '../../lib/api';
-import { OrdersTable } from './OrdersTable';
+import { useState, useEffect } from 'react';
+import { Search, Download, Plus } from 'lucide-react';
+import { customersApi } from '../../lib/api';
 
 type CustomersProps = { query: string; setQuery: (v: string) => void; flash: (message: string) => void };
 type Row = {
@@ -12,19 +10,12 @@ type Row = {
 
 const money = (n: number) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'NK';
-// Categories are computed from the total order count (never assigned):
-// <3 New, 3–9 Regular, >=10 VIP. The backend computes the same values.
 const categoryFor = (orders: number) => (orders >= 10 ? 'VIP Customer' : orders >= 3 ? 'Regular Customer' : 'New Customer');
 const formatDate = (value: string | null) => {
   if (!value) return '—';
   const d = new Date(`${String(value).slice(0, 10)}T00:00:00`);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
 };
-
-type ProfileState = {
-  customer: Row;
-  orders: ReturnType<typeof mapApiOrder>[];
-} | null;
 
 export function CustomersPage({ query, setQuery, flash }: CustomersProps) {
   const [rows, setRows] = useState<Row[]>([]);
@@ -36,14 +27,6 @@ export function CustomersPage({ query, setQuery, flash }: CustomersProps) {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
-  const [pointsDelta, setPointsDelta] = useState('');
-  const [pointsReason, setPointsReason] = useState('');
-  const [pointsSaving, setPointsSaving] = useState(false);
-  const profileRequest = useRef(0);
-  const [selected, setSelected] = useState<Row | null>(null);
-  const [profile, setProfile] = useState<ProfileState>(null);
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileError, setProfileError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -77,7 +60,7 @@ export function CustomersPage({ query, setQuery, flash }: CustomersProps) {
 
   const addCustomer = async () => {
     if (!newName.trim()) {
-      setFormError('Enter the customer’s name.');
+      setFormError('Enter the customer\'s name.');
       return;
     }
     setSaving(true);
@@ -108,81 +91,6 @@ export function CustomersPage({ query, setQuery, flash }: CustomersProps) {
     }
   };
 
-  const openProfile = async (row: Row) => {
-    const requestId = ++profileRequest.current;
-    setSelected(row);
-    setProfile(null);
-    setProfileError('');
-    setPointsDelta('');
-    setPointsReason('');
-    if (!row.id) {
-      setProfileError('This directory entry has no customer record to open yet. New orders placed with a phone number create one automatically.');
-      setProfileLoading(false);
-      return;
-    }
-    setProfileLoading(true);
-    try {
-      const res = await customersApi.profile(row.id);
-      if (requestId !== profileRequest.current) return;
-      const c = res.customer;
-      const ordersCount = Number(c.total_orders ?? c.orders_count) || 0;
-      setProfile({
-        customer: {
-          id: row.id,
-          name: String(c.name || row.name),
-          email: String(c.email || ''),
-          phone: String(c.phone || ''),
-          orders: ordersCount,
-          spent: Number(c.total_spent) || 0,
-          lastOrderDate: (c.last_order_date as string) || null,
-          category: String(c.category || categoryFor(ordersCount)),
-          loyaltyPoints: Number(c.loyalty_points) || 0,
-        },
-        orders: (res.orders as ApiOrder[]).map(mapApiOrder),
-      });
-    } catch (err) {
-      if (requestId === profileRequest.current) {
-        setProfileError(err instanceof Error ? err.message : 'Could not load this customer profile from the server.');
-      }
-    } finally {
-      if (requestId === profileRequest.current) setProfileLoading(false);
-    }
-  };
-
-  const adjustPoints = async () => {
-    if (!selected?.id) return;
-    const customerId = selected.id;
-    const requestId = profileRequest.current;
-    const delta = Number(pointsDelta);
-    const currentPoints = profile?.customer.loyaltyPoints ?? selected.loyaltyPoints;
-    if (!Number.isInteger(delta) || delta === 0) {
-      setProfileError('Enter a non-zero whole number of points to add or remove.');
-      return;
-    }
-    if (currentPoints + delta < 0) {
-      setProfileError('A customer’s point balance cannot be reduced below zero.');
-      return;
-    }
-    setPointsSaving(true);
-    setProfileError('');
-    try {
-      const updated = await customersApi.adjustLoyalty(selected.id, delta, pointsReason.trim());
-      const loyaltyPoints = Number(updated.loyalty_points) || 0;
-      setRows((current) => current.map((row) => row.id === customerId ? { ...row, loyaltyPoints } : row));
-      setSelected((current) => current?.id === customerId ? { ...current, loyaltyPoints } : current);
-      setProfile((current) => current?.customer.id === customerId ? { ...current, customer: { ...current.customer, loyaltyPoints } } : current);
-      setPointsDelta('');
-      setPointsReason('');
-      flash(`Loyalty balance updated to ${loyaltyPoints} points.`);
-    } catch (err) {
-      if (requestId === profileRequest.current) {
-        setProfileError(err instanceof Error ? err.message : 'Could not adjust loyalty points.');
-      }
-    } finally {
-      setPointsSaving(false);
-    }
-  };
-
   const exportCsv = () => {
     const header = ['Customer', 'Phone', 'Email', 'Total orders', 'Total spent', 'Last order date', 'Category', 'Loyalty points'];
     const data = rows.map((r) => [r.name, r.phone, r.email, String(r.orders), String(Math.round(r.spent)), r.lastOrderDate || '', r.category, String(r.loyaltyPoints)]);
@@ -209,39 +117,9 @@ export function CustomersPage({ query, setQuery, flash }: CustomersProps) {
         <div className="stat-card"><span>Average lifetime spend</span><strong>{metricsReady ? (rows.length ? money(totalSpent / rows.length) : money(0)) : '—'}</strong><small>Across all listed customers</small></div>
       </div>
 
-      {selected && (
-        <section className="panel customer-profile-panel">
-          <div className="panel-heading">
-            <div>
-              <h3>{selected.name}</h3>
-              <p>Customer profile and order history</p>
-            </div>
-            <button type="button" className="outline-btn" onClick={() => { profileRequest.current += 1; setSelected(null); setProfile(null); setProfileLoading(false); setProfileError(''); }}><X size={15} /> Close profile</button>
-          </div>
-          <div className="customer-profile-meta">
-            <span>Phone <b>{profile?.customer.phone || selected.phone || '—'}</b></span>
-            <span>Email <b>{profile?.customer.email || selected.email || '—'}</b></span>
-            <span>Total orders <b>{profile?.customer.orders ?? selected.orders}</b></span>
-            <span>Total spent <b>{money(profile?.customer.spent ?? selected.spent)}</b></span>
-            <span>Last order <b>{formatDate(profile?.customer.lastOrderDate ?? selected.lastOrderDate)}</b></span>
-            <span>Category <b>{profile?.customer.category || selected.category}</b></span>
-            <span>Loyalty points <b>{profile?.customer.loyaltyPoints ?? selected.loyaltyPoints}</b></span>
-          </div>
-          {selected.id && <div className="customer-loyalty-adjust">
-            <div><b>Adjust loyalty points</b><small>Use a positive number to award points or a negative number to deduct them.</small></div>
-            <label><span>Points</span><input type="number" step="1" value={pointsDelta} onChange={(e) => setPointsDelta(e.target.value)} placeholder="+25 or −10" /></label>
-            <label><span>Reason (optional)</span><input value={pointsReason} onChange={(e) => setPointsReason(e.target.value)} placeholder="e.g. Service recovery" /></label>
-            <button type="button" className="outline-btn" onClick={() => void adjustPoints()} disabled={pointsSaving || !pointsDelta.trim()}>{pointsSaving ? 'Updating…' : 'Update points'}</button>
-          </div>}
-          {profileLoading && <p style={{ color: '#9aaa9f' }}>Loading order history…</p>}
-          {profileError && <p className="form-notice">{profileError}</p>}
-          {profile && <OrdersTable orders={profile.orders} readOnly />}
-        </section>
-      )}
-
       <section className="panel table-panel">
         <div className="panel-heading">
-          <div><h3>Customer directory</h3><p>Categories are calculated automatically from each customer’s total orders. Select a customer to view their history.</p></div>
+          <div><h3>Customer directory</h3><p>Categories are calculated automatically from each customer's total orders.</p></div>
           <div className="customer-directory-actions">
             <button type="button" className="outline-btn" onClick={() => { setAdding((current) => !current); setFormError(''); }} disabled={loading}><Plus size={15} /> Add customer</button>
             <button type="button" className="outline-btn" onClick={exportCsv} disabled={loading || Boolean(loadError)}><Download size={15} /> Export customers</button>
@@ -266,24 +144,17 @@ export function CustomersPage({ query, setQuery, flash }: CustomersProps) {
             .filter((r) => `${r.name} ${r.phone} ${r.email} ${r.category}`.toLowerCase().includes(query.toLowerCase()))
             .map((r) => (
               <div
-                className="customer-row customer-row--link"
+                className="customer-row"
                 key={r.id || `${r.name}-${r.phone}-${r.email}`}
-                onClick={() => void openProfile(r)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openProfile(r); } }}
               >
                 <div className="customer-avatar">{initials(r.name)}</div>
                 <div className="customer-name">
                   <b>{r.name}</b>
-                  <small>{r.phone || r.email || '—'} · Last order {formatDate(r.lastOrderDate)}</small>
+                  <small>{r.phone && r.email ? `${r.phone} · ${r.email}` : r.phone || r.email || '—'}</small>
                 </div>
                 <span>{r.orders} orders</span>
                 <strong>{money(r.spent)}</strong>
                 <span className="loyalty-tag">{r.category}{r.loyaltyPoints > 0 ? ` · ${r.loyaltyPoints} pts` : ''}</span>
-                <button type="button" className="dots-btn" aria-label={'Open profile for ' + r.name} onClick={(e) => { e.stopPropagation(); void openProfile(r); }}>
-                  <ChevronRight size={18} />
-                </button>
               </div>
             ))}
         </div>

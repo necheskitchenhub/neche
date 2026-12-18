@@ -8,7 +8,6 @@ import { PAYMENT_STATUSES } from '../validators/requestValidators.js';
 import { paystackEnabled, testPaymentsEnabled, config } from '../config/index.js';
 import { paymentConfig, initializePaystack, verifyPaystackTransaction, refundPaystackTransaction, verifyPaystackSignature } from '../services/paymentService.js';
 import { notifyPaymentEmail } from '../services/emailService.js';
-import { sendBizkluxMessage } from '../services/bizkluxService.js';
 import { createOrderQrImage } from '../services/orderQrService.js';
 
 // All payment verification happens SERVER-SIDE. No secret keys in frontend code.
@@ -86,36 +85,7 @@ export async function initializePayment(req, res) {
   return res.json({ authorization_url: data.authorization_url, reference, provider: 'paystack' });
 }
 
-// WhatsApp payment receipt to the phone number entered at checkout.
-// Fire-and-forget: Bizklux must be configured or the send is skipped
-// gracefully — a messaging failure never blocks payment confirmation.
-function notifyPaymentWhatsApp(order, payment) {
-  if (!order?.customer_phone) return;
-  const money = (n) => `₦${Number(n || 0).toLocaleString('en-NG')}`;
-  const items = Array.isArray(order.items) ? order.items : [];
-  const itemLines = items.length
-    ? items.map((i) => `• ${Number(i.qty) || 1}× ${i.name} — ${money((Number(i.qty) || 1) * (Number(i.price) || 0))}`).join('\n')
-    : '';
-  const message = [
-    `Neche's Kitchen — Payment Receipt`,
-    `Payment successful. Thank you, ${order.customer_name || 'customer'}!`,
-    ``,
-    `Order: ${order.tracking_code || order.id}`,
-    `Outlet: ${order.outlet_name || ''}`,
-    order.fulfilment ? `Type: ${order.fulfilment}` : null,
-    ``,
-    itemLines || null,
-    Number(order.subtotal) > 0 ? `Subtotal: ${money(order.subtotal)}` : null,
-    Number(order.delivery_fee) > 0 ? `Delivery fee: ${money(order.delivery_fee)}` : null,
-    Number(order.discount) > 0 ? `Discount: -${money(order.discount)}` : null,
-    `Total paid: ${money(payment.amount ?? order.total)}`,
-    `Reference: ${payment.reference || ''}`,
-    ``,
-    `Your order is being prepared. Track it with your tracking code above.`,
-  ].filter((l) => l !== null && l !== '').join('\n');
-  void sendBizkluxMessage({ channel: 'whatsapp', to: order.customer_phone, message });
-}
-// Idempotent paid side-effects: confirmation email/WhatsApp + boss
+// Idempotent paid side-effects: confirmation email + boss
 // notification fire exactly once, when a payment first transitions to paid
 // (verify, webhook, manual mark, or reconciliation may race/repeat safely).
 async function markPaymentPaid(payment, raw, provider) {
@@ -126,7 +96,6 @@ async function markPaymentPaid(payment, raw, provider) {
     const order = await orderModel.findById(updated.order_id);
     if (order) {
       await notifyPaymentEmail(order, updated);
-      notifyPaymentWhatsApp(order, updated);
       await notificationModel.create({
         title: 'Payment received',
         message: `Payment of ₦${Number(updated.amount) || 0} confirmed for order ${order.tracking_code || order.id}.`,

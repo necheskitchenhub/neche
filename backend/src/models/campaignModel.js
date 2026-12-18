@@ -52,7 +52,7 @@ export const campaignModel = {
     const q = await pool.query(
       `UPDATE campaigns
        SET status=$2, recipient_count=$3, sent_count=$4, failed_count=$5, last_error=$6,
-           provider_response=$7, provider=COALESCE(NULLIF(provider,''),'bizklux'),
+           provider_response=$7,            provider=COALESCE(NULLIF(provider,''),'whatsapp'),
            sent_at=CASE WHEN $2 IN ('sent','partial') THEN NOW() ELSE sent_at END,
            updated_at=NOW()
        WHERE id=$1 RETURNING *`,

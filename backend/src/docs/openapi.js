@@ -78,7 +78,7 @@ export const openapiSpec = {
     },
     '/campaigns': {
       get: { summary: 'List campaigns (boss+)', security, responses: { 200: ok('Campaigns') } },
-      post: { summary: 'Queue a Bizklux campaign (boss+)', security, requestBody: body(obj({ channel: { type: 'string' }, audience: { type: 'string' }, subject: { type: 'string' }, message: { type: 'string' } }, ['channel', 'audience', 'message'])), responses: { 201: ok('Queued campaign') } },
+      post: { summary: 'Queue a WhatsApp campaign (boss+)', security, requestBody: body(obj({ channel: { type: 'string', enum: ['WhatsApp'] }, audience: { type: 'string' }, subject: { type: 'string' }, message: { type: 'string' } }, ['channel', 'audience', 'message'])), responses: { 201: ok('Queued campaign') } },
     },
     '/campaigns/{id}/status': { patch: { summary: 'Update campaign status (boss+)', security, responses: { 200: ok('Campaign') } } },
     '/notifications': {
@@ -119,5 +119,9 @@ export const openapiSpec = {
     '/payments/webhook/paystack': { post: { summary: 'Paystack webhook (HMAC-SHA512 signature verified server-side)', responses: { 200: ok('Received'), 401: err('Invalid signature') } } },
     '/payments/{id}/verify': { patch: { summary: 'Manually mark payment paid/failed/refunded (boss/chef)', security, responses: { 200: ok('Payment') } } },
     '/uploads/menu-image': { post: { summary: 'Upload a menu image (multipart field "image", JPEG/PNG/WebP ≤5MB; chef/boss)', security, responses: { 201: ok('Uploaded file URL') } } },
+    '/whatsapp/webhook': {
+      get: { summary: 'WhatsApp webhook verification (Meta subscription)', responses: { 200: ok('Challenge string'), 403: err('Token mismatch') } },
+      post: { summary: 'Incoming customer WhatsApp message webhook (free 24-hr reply window)', responses: { 200: ok('Received') } },
+    },
   },
 };

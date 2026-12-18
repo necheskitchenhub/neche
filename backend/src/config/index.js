@@ -15,12 +15,11 @@ export const config = {
     url: (process.env.EMAIL_SERVICE_URL || '').replace(/\/$/, ''),
     secret: process.env.EMAIL_SERVICE_SECRET || '',
   },
-  bizklux: {
-    baseUrl: (process.env.BIZKLUX_BASE_URL || '').replace(/\/$/, ''),
-    apiKey: process.env.BIZKLUX_API_KEY || '',
-    sender: process.env.BIZKLUX_SENDER || '',
-    sendPath: process.env.BIZKLUX_SEND_PATH || '/messages/send',
-    customerChannel: process.env.BIZKLUX_CUSTOMER_CHANNEL || 'sms',
+  whatsapp: {
+    apiVersion: process.env.WHATSAPP_API_VERSION || 'v18.0',
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
   },
   payments: {
     provider: (process.env.PAYMENT_PROVIDER || '').toLowerCase(),
@@ -29,7 +28,7 @@ export const config = {
   campaignWorkerEnabled: process.env.CAMPAIGN_WORKER_ENABLED === 'true',
 };
 
-export const bizkluxEnabled = () => Boolean(config.bizklux.baseUrl && config.bizklux.apiKey);
+export const whatsappEnabled = () => Boolean(config.whatsapp.phoneNumberId && config.whatsapp.accessToken);
 export const emailEnabled = () => Boolean(config.emailService.url && config.emailService.secret);
 export const paystackEnabled = () => config.payments.provider === 'paystack' && Boolean(config.payments.paystackSecretKey);
 // Local testing only: PAYMENT_PROVIDER=test simulates the hosted payment

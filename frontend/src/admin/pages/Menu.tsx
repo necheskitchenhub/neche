@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Edit3, Plus, Trash2, X } from 'lucide-react';
+import { Check, Edit3, Image, Plus, Trash2, X } from 'lucide-react';
 import type { MenuItem } from '../../types/admin';
-import { menuApi, mapMenuItemToAdmin } from '../../lib/api';
+import { menuApi, mapMenuItemToAdmin, uploadsApi } from '../../lib/api';
 
 type MenuProps = {
   setMenuItems?: (items: MenuItem[]) => void;
@@ -25,6 +25,9 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
   const [cat, setCat] = useState('Rice meals');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set([...BASE_CATEGORIES, ...items.map((item) => item.category).filter(Boolean)]))],
@@ -61,6 +64,8 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
     setCat('Rice meals');
     setPrice('');
     setDescription('');
+    setImageUrl('');
+    setImageFile(null);
     setAdding(false);
     setEditing(null);
   };
@@ -72,6 +77,8 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
     setCat(item.category);
     setPrice(String(item.price));
     setDescription(item.description || '');
+    setImageUrl(item.image_url || '');
+    setImageFile(null);
   };
 
   const saveItem = async () => {
@@ -82,15 +89,30 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
     }
     setSaving(true);
     try {
+      let finalImageUrl = imageUrl;
+      if (imageFile) {
+        setUploading(true);
+        const uploadResult = await uploadsApi.menuImage(imageFile);
+        finalImageUrl = uploadResult.url;
+        setUploading(false);
+      }
       if (editing?.id) {
         const updated = await menuApi.update(editing.id, {
-          name: name.trim(), category: cat, price: parsedPrice, description: description.trim(),
+          name: name.trim(),
+          category: cat,
+          price: parsedPrice,
+          description: description.trim(),
+          image_url: finalImageUrl,
         });
         replaceItem(mapMenuItemToAdmin(updated));
         flash(`${name.trim()} updated on the live menu.`);
       } else {
         const created = await menuApi.create({
-          name: name.trim(), category: cat, price: parsedPrice, description: description.trim(),
+          name: name.trim(),
+          category: cat,
+          price: parsedPrice,
+          description: description.trim(),
+          image_url: finalImageUrl,
         });
         const next = [...items, mapMenuItemToAdmin(created)];
         setItems(next);
@@ -102,6 +124,7 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
       flash(`Could not save menu item: ${err instanceof Error ? err.message : 'network error'}`);
     } finally {
       setSaving(false);
+      setUploading(false);
     }
   };
 
@@ -167,10 +190,40 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
             </select></label>
             <label><span>Price (₦)</span><input type="number" min="1" step="1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="3500" /></label>
             <label><span>Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short description" /></label>
+            <label>
+              <span>Image</span>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setImageFile(file);
+                      setImageUrl(URL.createObjectURL(file));
+                    }
+                  }}
+                  disabled={uploading || saving}
+                  style={{ display: 'none' }}
+                  id="menu-image-upload"
+                />
+                <button
+                  type="button"
+                  className="outline-btn"
+                  onClick={() => document.getElementById('menu-image-upload')?.click()}
+                  disabled={uploading || saving}
+                >
+                  <Image size={14} /> {imageFile ? 'Change image' : 'Upload image'}
+                </button>
+                {imageUrl && (
+                  <img src={imageUrl} alt="Preview" style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 6, border: '1px solid #dce5df' }} />
+                )}
+              </div>
+            </label>
           </div>
           <div className="boss-menu-editor-actions">
-            <button className="primary-btn" type="button" onClick={() => void saveItem()} disabled={saving}><Check size={15} /> {saving ? 'Saving…' : editing ? 'Save changes' : 'Add to menu'}</button>
-            <button className="outline-btn" type="button" onClick={resetForm} disabled={saving}>Cancel</button>
+            <button className="primary-btn" type="button" onClick={() => void saveItem()} disabled={saving || uploading}><Check size={15} /> {saving ? 'Saving…' : uploading ? 'Uploading image…' : editing ? 'Save changes' : 'Add to menu'}</button>
+            <button className="outline-btn" type="button" onClick={resetForm} disabled={saving || uploading}>Cancel</button>
           </div>
         </section>
       )}
@@ -183,10 +236,16 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
 
       {!loading && !loadError && visibleItems.length > 0 && (
         <div className="catalog-grid">
-          {visibleItems.map((item, index) => (
+          {visibleItems.map((item) => (
             <article className={`catalog-card boss-menu-item ${item.available === false ? 'is-unavailable' : ''}`} key={item.id || item.name}>
-              <div className={`catalog-art emoji-${index}`}>{['🍛', '🍚', '🥘', '🍗', '🍖', '🍌', '🥤', '🍲'][index % 8]}</div>
-              <div className="catalog-info">
+              <div className="catalog-art" style={{ width: '100%', height: 160, borderRadius: '8px 8px 0 0', overflow: 'hidden' }}>
+                {item.image_url ? (
+                  <img src={item.image_url} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 48 }}>🍽️</div>
+                )}
+              </div>
+              <div className="catalog-info" style={{ padding: 12 }}>
                 <small>{item.category}</small>
                 <b>{item.name}</b>
                 <p>{item.description || 'No description added.'}</p>

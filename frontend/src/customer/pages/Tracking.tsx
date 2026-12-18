@@ -162,18 +162,30 @@ export function TrackingPage({ onClose }: { onClose: () => void }) {
               {cancelled ? (
                 <div className="tracking-cancelled">This order was cancelled. Please contact the outlet if you need help.</div>
               ) : (
-                <ol className={`tracking-steps${o.fulfilment !== 'Delivery' ? ' pickup' : ''}`}>
-                  {steps.map((s, i) => {
-                    const done = i <= idx;
-                    const active = i === idx;
-                    return (
-                      <li key={s} className={`tracking-step${done ? ' done' : ''}${active ? ' active' : ''}`}>
-                        <span className="tracking-step-dot">{STEP_ICON[s]}</span>
-                        <span className="tracking-step-label">{STEP_LABEL[s]}</span>
-                      </li>
-                    );
-                  })}
-                </ol>
+                <>
+                  <ol className={`tracking-steps${o.fulfilment !== 'Delivery' ? ' pickup' : ''}`}>
+                    {steps.map((s, i) => {
+                      const done = i <= idx;
+                      const active = i === idx;
+                      return (
+                        <li key={s} className={`tracking-step${done ? ' done' : ''}${active ? ' active' : ''}`}>
+                          <span className="tracking-step-dot">{STEP_ICON[s]}</span>
+                          <span className="tracking-step-label">{STEP_LABEL[s]}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {o.customer_phone && (
+                    <a
+                      href={`https://wa.me/${o.customer_phone.replace(/[^0-9+]/g, '')}?text=${encodeURIComponent(`Hello Neche's Kitchen, I am checking on my order ${o.tracking_code || o.id}.`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="wa-track-btn"
+                    >
+                      Message on WhatsApp
+                    </a>
+                  )}
+                </>
               )}
             </div>
           );

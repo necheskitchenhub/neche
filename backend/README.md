@@ -66,9 +66,13 @@ Staff (JWT):
 
 ## Before public launch
 
-- Campaigns deliver via Bizklux when `BIZKLUX_BASE_URL` + `BIZKLUX_API_KEY`
-  are set (see `src/services/bizkluxService.js`); otherwise they queue in the DB. Order
-  confirmations/status also text the customer when Bizklux is configured.
+- WhatsApp: set `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, and
+  `WHATSAPP_VERIFY_TOKEN` from Meta for Developers. Configure the webhook URL
+  `POST /api/whatsapp/webhook` in the WhatsApp dashboard. Customers message
+  you first (free 24-hr reply window, first 1,000 conversations/month free).
+  Business-initiated broadcasts/campaigns are disabled to avoid template
+  charges.
+- Campaigns are queued/tracked but not auto-delivered (delivery disabled).
 - Payments: set `PAYMENT_PROVIDER=paystack` + `PAYSTACK_SECRET_KEY` to enable
   server-side Paystack initialize/verify/webhook (`src/controllers/paymentsController.js`,
   `src/services/paymentService.js`).
@@ -83,7 +87,7 @@ Layered layout (routes stay thin; logic lives in controllers/services/models):
 
 - `src/config/` env + DB pool; `src/middleware/` auth, rate-limit, logging,
   uploads (multer), central errors; `src/validators/`, `src/utils/`
-- `src/models/` all PostgreSQL queries; `src/services/` email/Bizklux/Paystack
+- `src/models/` all PostgreSQL queries; `src/services/` email/WhatsApp/Paystack
   clients + server-side order pricing; `src/jobs/` campaign worker
 - `src/controllers/` endpoint logic; `src/routes/` wiring; `src/app.js`
   assembles the Express app, `src/server.js` only listens

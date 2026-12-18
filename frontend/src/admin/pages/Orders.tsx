@@ -8,6 +8,7 @@ import { OutletSelect } from '../components/OutletSelect';
 import { DateRangePicker } from '../components/DateRangePicker';
 import type { DateRange } from '../components/DateRangePicker';
 import type { Order } from '../../types/admin';
+import { generateSalesBookPdf } from '../../lib/salesBookPdf';
 
 type OrdersProps = {
   visibleOrders: Order[]; query: string; setQuery: (v: string) => void;
@@ -15,22 +16,6 @@ type OrdersProps = {
   outletNames?: string[];
   changeStatus: (id: string, status: string) => void; navigate: (to: string) => void;
   ordersDate: string; setOrdersDate: (v: string) => void;
-};
-
-const csvCell = (v: unknown) => '"' + String(v ?? '').replaceAll('"', '""') + '"';
-
-const exportCsv = (orders: Order[], range: DateRange) => {
-  const rows = [
-    ['Order number', 'Customer', 'Phone', 'Email', 'Outlet', 'Items', 'Total', 'Payment status', 'Payment method', 'Status', 'Date', 'Time', 'Channel'],
-    ...orders.map((o) => [o.tracking_code || o.id, o.customer, o.phone || '', o.email || '', o.outlet, o.items, String(o.total), o.payment_status || 'unpaid', o.payment_method || '', o.status, o.date || '', o.time, o.channel]),
-  ];
-  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `neches-kitchen-orders-${range ? `${range.from}-to-${range.to}` : 'all-dates'}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
 };
 
 export function OrdersPage({ query, setQuery, filter, setFilter, outlet, setOutlet, outletNames = [] }: OrdersProps) {
@@ -163,7 +148,14 @@ export function OrdersPage({ query, setQuery, filter, setFilter, outlet, setOutl
         <div className="table-toolbar">
           <div className="searchbox"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search order number, customer, phone or item..." /></div>
           <span style={{ color: '#9aaa9f', fontSize: 12 }}>{loading ? 'Loading…' : rangeLabel}</span>
-          <button type="button" className="outline-btn" onClick={() => exportCsv(visible, range)} disabled={loading || Boolean(loadError)}><Download size={15} /> Export CSV</button>
+          <button type="button" className="primary-btn" style={{ marginLeft: 8 }} onClick={() => {
+            try {
+              generateSalesBookPdf(visible, outlet, range).save(`neches-kitchen-sales-book-${range ? `${range.from}-to-${range.to}` : 'all-dates'}.pdf`);
+            } catch (err) {
+              console.error('PDF generation failed:', err);
+              alert('Failed to generate PDF: ' + (err instanceof Error ? err.message : String(err)));
+            }
+          }} disabled={loading || Boolean(loadError) || visible.length === 0}><Download size={15} /> Download Sales</button>
         </div>
         {loading && <p style={{ padding: '0 20px 18px', color: '#9aaa9f' }}>Loading orders…</p>}
         {!loading && loadError && <p className="form-notice" style={{ margin: '0 20px 18px' }}>Could not load orders: {loadError}. Adjust filters or try again.</p>}

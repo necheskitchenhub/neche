@@ -87,6 +87,9 @@ export const orderModel = {
   async setPaymentStatus(id, status, method) {
     await pool.query('UPDATE orders SET payment_status=$2, payment_method=$3, updated_at=NOW() WHERE id=$1', [id, status, method]);
   },
+  async updateWhatsAppMessageTime(id) {
+    await pool.query('UPDATE orders SET last_whatsapp_message_at=clock_timestamp() WHERE id=$1', [id]);
+  },
   async insertEvent(orderId, status, actorRole, actorId = null, meta = {}) {
     await pool.query(
       `INSERT INTO order_events(order_id,previous_status,status,actor_role,actor_id,actor_name,note,created_at)

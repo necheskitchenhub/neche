@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, SlidersHorizontal } from 'lucide-react';
 import { mapApiOrder, ordersApi, outletsApi, padDateRange } from '../../../../lib/api';
+import { generateSalesSummaryPdf } from '../../../../lib/salesBookPdf';
 import type { Order } from '../../../../types/admin';
 import { OutletSelect } from '../../../../admin/components/OutletSelect';
 import { DateRangePicker } from '../../../../admin/components/DateRangePicker';
@@ -190,32 +191,17 @@ export function BossPortal({ flash }: BossPortalProps) {
   ];
   const activePreset = presets.find((p) => p.range?.from === range?.from && p.range?.to === range?.to)?.label;
 
-  const exportReport = () => {
+  const downloadSalesSummary = () => {
     if (!report) return;
-    const rows: (string | number)[][] = [
-      ['Neche\'s Kitchen business report'],
-      ['Outlet filter', selectedOutlet],
-      ['Date from', range?.from || ''],
-      ['Date to', range?.to || ''],
-      [],
-      ['Metric', 'Value'],
-      ['Total sales', totalSales],
-      ['Total orders', totalOrders],
-      ['Average order value', Math.round(avgOrder)],
-      ['Completed orders', completed],
-      ['Cancelled orders', cancelledOrders],
-      [],
-      ['Outlet', 'Orders', 'Sales', 'Avg order', 'Completed', 'Cancelled'],
-      ...outlets.map((o) => [o.outlet_name, o.orders, o.revenue, Math.round(o.avg_order), o.completed_orders, o.cancelled_orders]),
-    ];
-    const csv = rows.map((row) => row.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `neches-kitchen-report-${range?.from || 'all'}-to-${range?.to || 'all'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    flash('Business report exported for the selected filters.');
+    try {
+      generateSalesSummaryPdf(fetched || [], selectedOutlet, range).save(
+        `neches-kitchen-sales-summary-${range?.from || 'all'}-to-${range?.to || 'all'}.pdf`
+      );
+      flash('Sales summary PDF downloaded for the selected filters.');
+    } catch (err) {
+      console.error('PDF generation failed:', err);
+      flash('Failed to generate sales summary PDF.');
+    }
   };
 
   return (
@@ -226,8 +212,8 @@ export function BossPortal({ flash }: BossPortalProps) {
           <h2>Business Overview</h2>
           <p>Live performance from your orders, by outlet and date range{refreshedAt ? ` · updated ${refreshedAt.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })}` : ''}.</p>
         </div>
-        <button className="primary-btn" onClick={exportReport} disabled={!report || loading}>
-          <Download size={15} /> Export report
+        <button className="primary-btn" onClick={downloadSalesSummary} disabled={!report || loading}>
+          <Download size={15} /> Download Sales Summary
         </button>
       </div>
 
@@ -294,8 +280,8 @@ export function BossPortal({ flash }: BossPortalProps) {
             <h3>Outlet Performance</h3>
             <p>Sales and order comparison by location for the selected range.</p>
           </div>
-          <button className="outline-btn" onClick={exportReport}>
-            <Download size={15} /> Download
+          <button className="outline-btn" onClick={downloadSalesSummary}>
+            <Download size={15} /> Download Sales Summary
           </button>
         </div>
         <div className="report-bars">

@@ -65,7 +65,8 @@ CREATE TABLE IF NOT EXISTS orders(
   payment_status TEXT NOT NULL DEFAULT 'unpaid', payment_method TEXT DEFAULT '',
   tracking_code TEXT,
   order_date DATE NOT NULL DEFAULT CURRENT_DATE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_whatsapp_message_at TIMESTAMPTZ
 );
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_phone TEXT DEFAULT '';
@@ -93,6 +94,7 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS qr_token_hash TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qr_expires_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qr_confirmed_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qr_confirmed_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS last_whatsapp_message_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS orders_date_idx ON orders(order_date,created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
 CREATE UNIQUE INDEX IF NOT EXISTS orders_tracking_idx ON orders(tracking_code);
