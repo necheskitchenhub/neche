@@ -12,8 +12,8 @@ export const config = {
   frontendOrigins: list(process.env.FRONTEND_ORIGIN, []),
   jwtSecret: process.env.JWT_SECRET || process.env.API_KEY || 'dev-only-change-me',
   emailService: {
-    url: (process.env.EMAIL_SERVICE_URL || '').replace(/\/$/, ''),
-    secret: process.env.EMAIL_SERVICE_SECRET || '',
+    apiKey: process.env.RESEND_API_KEY || '',
+    from: process.env.MAIL_FROM || "Neche's Kitchen <onboarding@resend.dev>",
   },
   whatsapp: {
     apiVersion: process.env.WHATSAPP_API_VERSION || 'v18.0',
@@ -29,7 +29,7 @@ export const config = {
 };
 
 export const whatsappEnabled = () => Boolean(config.whatsapp.phoneNumberId && config.whatsapp.accessToken);
-export const emailEnabled = () => Boolean(config.emailService.url && config.emailService.secret);
+export const emailEnabled = () => Boolean(config.emailService.apiKey);
 export const paystackEnabled = () => config.payments.provider === 'paystack' && Boolean(config.payments.paystackSecretKey);
 // Local testing only: PAYMENT_PROVIDER=test simulates the hosted payment
 // page (redirect back with a TEST- reference that verifies as paid).

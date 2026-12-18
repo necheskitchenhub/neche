@@ -1,17 +1,18 @@
-# Fly.io config for the Neche's Kitchen email service.
-# Deploy:  cd email-service && fly deploy
-# Secrets: fly secrets set EMAIL_SERVICE_SECRET=... SMTP_HOST=... SMTP_USER=... SMTP_PASS=... MAIL_FROM=...
-app = "neches-kitchen-email"
-primary_region = "lhr"
+# fly.toml app configuration file generated for neches-kitchen-email on 2026-12-18T08:29:08-08:00
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'neches-kitchen-email'
+primary_region = 'lhr'
 
 [build]
-
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 0
 
 [[vm]]
-  memory = "256mb"
+  memory = '256mb'
