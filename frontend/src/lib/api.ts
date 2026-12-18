@@ -1,12 +1,7 @@
 function detectApiBase(): string {
   const explicit = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL;
   if (explicit) return explicit.replace(/\/$/, '');
-  if (typeof window !== 'undefined' && window.location) {
-    const { protocol, hostname, port } = window.location;
-    if (port === '5173' || port === '5174') return '/api';
-    return `${protocol}//${hostname}${window.location.port ? `:${window.location.port}` : ''}/api`;
-  }
-  return 'http://localhost:4001/api';
+  return '/api';
 }
 const API_BASE = detectApiBase();
 
