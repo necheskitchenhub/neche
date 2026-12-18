@@ -8,14 +8,16 @@ import { createQrEmailImage } from './qrEmailImage.js';
 // Neche's Kitchen email service — deploy standalone (Render, Fly, etc.).
 // Only the main backend calls this service, using
 // Authorization: Bearer <EMAIL_SERVICE_SECRET>. Customers never call it directly.
-// Uses Resend API internally to send emails (no SMTP needed).
+// Uses Bizklux API internally to send emails (no SMTP needed).
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '256kb' }));
 
 const secret = () => process.env.EMAIL_SERVICE_SECRET || '';
-const resendApiKey = process.env.RESEND_API_KEY || '';
-const mailFrom = () => process.env.MAIL_FROM || "Neche's Kitchen <onboarding@resend.dev>";
+const bizkluxBaseUrl = (process.env.BIZKLUX_BASE_URL || '').replace(/\/$/, '');
+const bizkluxApiKey = process.env.BIZKLUX_API_KEY || '';
+const bizkluxSender = process.env.BIZKLUX_SENDER || 'Neche\'s Kitchen <no-reply@bizklux.com>';
+const bizkluxSendPath = process.env.BIZKLUX_SEND_PATH || '/messages/send';
 
 // Simple fixed-window rate limiter for /send (per client IP).
 const rateBuckets = new Map();
@@ -43,8 +45,8 @@ function authorized(req) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function resendEnabled() {
-  return Boolean(resendApiKey);
+function bizkluxEnabled() {
+  return Boolean(bizkluxBaseUrl && bizkluxApiKey && bizkluxSender);
 }
 
 let logoBuffer = null;
@@ -228,13 +230,13 @@ async function render(template, data = {}) {
 }
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, service: 'neches-kitchen-email-service', resend: resendEnabled(), port: process.env.PORT || 8080 });
+  res.json({ ok: true, service: 'neches-kitchen-email-service', bizklux: bizkluxEnabled(), port: process.env.PORT || 8080 });
 });
 
 app.post('/send', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ error: 'Unauthorized' });
   if (rateLimited(req)) return res.status(429).json({ error: 'Email rate limit exceeded' });
-  if (!resendEnabled()) return res.status(503).json({ error: 'Resend is not configured on the email service' });
+  if (!bizkluxEnabled()) return res.status(503).json({ error: 'Bizklux is not configured on the email service' });
   const { to, template = 'custom', subject, data = {}, text, html } = req.body || {};
   if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(to))) return res.status(400).json({ error: 'A valid recipient email (to) is required' });
 
@@ -244,26 +246,27 @@ app.post('/send', async (req, res) => {
   if (!messageHtml) return res.status(400).json({ error: `Unknown template or missing text/html: ${template}` });
 
   try {
-    const resp = await fetch('https://api.resend.com/emails', {
+    const resp = await fetch(`${bizkluxBaseUrl}${bizkluxSendPath}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${resendApiKey}`,
+        Authorization: `Bearer ${bizkluxApiKey}`,
       },
       body: JSON.stringify({
-        from: mailFrom(),
         to: [String(to)],
+        from: bizkluxSender,
         subject: messageSubject,
         html: messageHtml,
+        text: text || '',
       }),
       signal: AbortSignal.timeout(15000),
     });
     const result = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      console.error('[email-service] resend failed:', result);
+      console.error('[email-service] bizklux failed:', result);
       return res.status(502).json({ error: 'Failed to send email' });
     }
-    return res.json({ sent: true, id: result?.id || '' });
+    return res.json({ sent: true, id: result?.id || result?.messageId || '' });
   } catch (err) {
     console.error('[email-service] send failed:', err.message);
     return res.status(502).json({ error: 'Failed to send email' });
