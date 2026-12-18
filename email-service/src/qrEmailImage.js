@@ -1,5 +1,3 @@
-const QR_CID = 'neches-order-qr';
-
 export function createQrEmailImage(dataUri) {
   if (!dataUri) return null;
   if (typeof dataUri !== 'string') {
@@ -17,13 +15,6 @@ export function createQrEmailImage(dataUri) {
     throw new Error('Receipt QR code contains invalid base64 data');
   }
 
-  return {
-    src: `cid:${QR_CID}`,
-    attachment: {
-      filename: 'order-confirmation-qr.png',
-      content,
-      contentType: 'image/png',
-      cid: QR_CID,
-    },
-  };
+  // Return a data URI so it can be embedded directly in <img src=...> for Resend
+  return { src: dataUri };
 }

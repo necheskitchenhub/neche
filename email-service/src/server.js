@@ -3,22 +3,21 @@ import os from 'node:os';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import express from 'express';
-import nodemailer from 'nodemailer';
 import { createQrEmailImage } from './qrEmailImage.js';
 
-// Neche's Kitchen email service — deploy on Fly.io (see fly.toml / README.md).
-// Only the main backend (Render) calls this service, using
+// Neche's Kitchen email service — deploy standalone (Render, Fly, etc.).
+// Only the main backend calls this service, using
 // Authorization: Bearer <EMAIL_SERVICE_SECRET>. Customers never call it directly.
-
+// Uses Resend API internally to send emails (no SMTP needed).
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '256kb' }));
 
 const secret = () => process.env.EMAIL_SERVICE_SECRET || '';
+const resendApiKey = process.env.RESEND_API_KEY || '';
+const mailFrom = () => process.env.MAIL_FROM || "Neche's Kitchen <onboarding@resend.dev>";
 
-// Simple fixed-window rate limiter for /send (per client IP). The main
-// backend queues mail in PostgreSQL, so this is a safety net, not the
-// primary control.
+// Simple fixed-window rate limiter for /send (per client IP).
 const rateBuckets = new Map();
 function rateLimited(req) {
   const limit = Number(process.env.EMAIL_RATE_LIMIT_PER_MINUTE || 60);
@@ -44,21 +43,9 @@ function authorized(req) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-let transporter = null;
-function getTransporter() {
-  if (transporter) return transporter;
-  const { SMTP_HOST, SMTP_USER, SMTP_PASS } = process.env;
-  if (!SMTP_HOST) return null;
-  const port = Number(process.env.SMTP_PORT || 587);
-  transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port,
-    secure: process.env.SMTP_SECURE === 'true' || port === 465,
-    auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS || '' } : undefined,
-  });
-  return transporter;
+function resendEnabled() {
+  return Boolean(resendApiKey);
 }
-const mailFrom = () => process.env.MAIL_FROM || "Neche's Kitchen <no-reply@necheskitchen.com.ng>";
 
 let logoBuffer = null;
 async function loadLogo() {
@@ -123,8 +110,9 @@ async function render(template, data = {}) {
       };
     case 'receipt':
       {
-        const logo = await loadLogo();
-        const logoTag = logo ? '<img src="cid:neches-kitchen-logo" alt="Neche\'s Kitchen" style="width:48px;height:48px;border-radius:10px;display:block;margin:0 auto 8px" />' : '<div style="width:48px;height:48px;border-radius:10px;background:#174C35;display:block;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:10px">NK</div>';
+        const logoBuffer = await loadLogo();
+        const logoDataUri = logoBuffer ? `data:image/png;base64,${logoBuffer.toString('base64')}` : null;
+        const logoTag = logoDataUri ? `<img src="${logoDataUri}" alt="Neche's Kitchen" style="width:48px;height:48px;border-radius:10px;display:block;margin:0 auto 8px" />` : '<div style="width:48px;height:48px;border-radius:10px;background:#174C35;display:block;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:10px">NK</div>';
         const qrImage = createQrEmailImage(data.qrCode);
         const items = Array.isArray(data.items) ? data.items : [];
         const itemRows = items.length
@@ -147,15 +135,6 @@ async function render(template, data = {}) {
           : '';
         return {
           subject: `Your Neche's Kitchen receipt — Order ${data.trackingCode || ''}`,
-          attachments: [
-            ...(logo ? [{
-              filename: 'neches-kitchen-logo.png',
-              content: logo,
-              contentType: 'image/png',
-              cid: 'neches-kitchen-logo',
-            }] : []),
-            ...(qrImage ? [qrImage.attachment] : []),
-          ],
           html: `<!DOCTYPE html>
 <html><body style="margin:0;padding:0;background:#FAF8F3;font-family:'DM Sans',sans-serif">
   <table width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;margin:24px auto;background:#FFFFFF;border:1px solid #E9E6DE;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,0.06)">
@@ -249,32 +228,40 @@ async function render(template, data = {}) {
 }
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, service: 'neches-kitchen-email-service', smtp: Boolean(getTransporter()), port: process.env.PORT || 8080 });
+  res.json({ ok: true, service: 'neches-kitchen-email-service', resend: resendEnabled(), port: process.env.PORT || 8080 });
 });
 
 app.post('/send', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ error: 'Unauthorized' });
   if (rateLimited(req)) return res.status(429).json({ error: 'Email rate limit exceeded' });
-  const transport = getTransporter();
-  if (!transport) return res.status(503).json({ error: 'SMTP is not configured on the email service' });
+  if (!resendEnabled()) return res.status(503).json({ error: 'Resend is not configured on the email service' });
   const { to, template = 'custom', subject, data = {}, text, html } = req.body || {};
   if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(to))) return res.status(400).json({ error: 'A valid recipient email (to) is required' });
-  let message;
-  if (text || html) {
-    message = { subject: subject || "Neche's Kitchen", text, html };
-  } else {
-    try {
-      message = await render(template, data);
-    } catch (err) {
-      console.error('[email-service] template render failed:', err.message);
-      return res.status(400).json({ error: 'Invalid email template data' });
-    }
-    if (!message) return res.status(400).json({ error: `Unknown template or missing text/html: ${template}` });
-    if (subject) message.subject = subject;
-  }
+
+  const messageHtml = html || (await render(template, data));
+  if (!messageHtml) return res.status(400).json({ error: `Unknown template or missing text/html: ${template}` });
+
   try {
-    const info = await transport.sendMail({ from: mailFrom(), to: String(to), ...message });
-    return res.json({ sent: true, id: info.messageId });
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${resendApiKey}`,
+      },
+      body: JSON.stringify({
+        from: mailFrom(),
+        to: [String(to)],
+        subject: subject || "Neche's Kitchen",
+        html: messageHtml,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const result = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      console.error('[email-service] resend failed:', result);
+      return res.status(502).json({ error: 'Failed to send email' });
+    }
+    return res.json({ sent: true, id: result?.id || '' });
   } catch (err) {
     console.error('[email-service] send failed:', err.message);
     return res.status(502).json({ error: 'Failed to send email' });
