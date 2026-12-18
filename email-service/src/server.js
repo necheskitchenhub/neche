@@ -49,6 +49,10 @@ function bizkluxEnabled() {
   return Boolean(bizkluxBaseUrl && bizkluxApiKey && bizkluxSender);
 }
 
+function testMode() {
+  return process.env.BIZKLUX_TEST_MODE === 'true';
+}
+
 let logoBuffer = null;
 async function loadLogo() {
   if (logoBuffer) return logoBuffer;
@@ -236,7 +240,7 @@ app.get('/health', (_req, res) => {
 app.post('/send', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ error: 'Unauthorized' });
   if (rateLimited(req)) return res.status(429).json({ error: 'Email rate limit exceeded' });
-  if (!bizkluxEnabled()) return res.status(503).json({ error: 'Bizklux is not configured on the email service' });
+  if (!bizkluxEnabled() && !testMode()) return res.status(503).json({ error: 'Bizklux is not configured on the email service' });
   const { to, template = 'custom', subject, data = {}, text, html } = req.body || {};
   if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(to))) return res.status(400).json({ error: 'A valid recipient email (to) is required' });
 
@@ -244,6 +248,14 @@ app.post('/send', async (req, res) => {
   const messageHtml = html || rendered?.html;
   const messageSubject = subject || rendered?.subject || "Neche's Kitchen";
   if (!messageHtml) return res.status(400).json({ error: `Unknown template or missing text/html: ${template}` });
+
+  if (testMode()) {
+    console.log('[email-service] TEST MODE — would send email:', {
+      to, from: bizkluxSender || 'Neche\'s Kitchen <no-reply@bizklux.com>', subject: messageSubject,
+      html: messageHtml.slice(0, 200) + (messageHtml.length > 200 ? '...' : ''),
+    });
+    return res.json({ sent: true, id: 'test-' + Date.now(), mode: 'test' });
+  }
 
   try {
     const resp = await fetch(`${bizkluxBaseUrl}${bizkluxSendPath}`, {
