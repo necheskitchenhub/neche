@@ -8,16 +8,14 @@ import { createQrEmailImage } from './qrEmailImage.js';
 // Neche's Kitchen email service — deploy standalone (Render, Fly, etc.).
 // Only the main backend calls this service, using
 // Authorization: Bearer <EMAIL_SERVICE_SECRET>. Customers never call it directly.
-// Uses Bizklux API internally to send emails (no SMTP needed).
+// Uses Resend API internally to send emails (no SMTP needed).
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '256kb' }));
 
 const secret = () => process.env.EMAIL_SERVICE_SECRET || '';
-const bizkluxBaseUrl = (process.env.BIZKLUX_BASE_URL || '').replace(/\/$/, '');
-const bizkluxApiKey = process.env.BIZKLUX_API_KEY || '';
-const bizkluxSender = process.env.BIZKLUX_SENDER || 'Neche\'s Kitchen <no-reply@bizklux.com>';
-const bizkluxSendPath = process.env.BIZKLUX_SEND_PATH || '/messages/send';
+const resendApiKey = process.env.RESEND_API_KEY || '';
+const mailFrom = () => process.env.MAIL_FROM || "Neche's Kitchen <onboarding@resend.dev>";
 
 // Simple fixed-window rate limiter for /send (per client IP).
 const rateBuckets = new Map();
@@ -45,12 +43,12 @@ function authorized(req) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function bizkluxEnabled() {
-  return Boolean(bizkluxBaseUrl && bizkluxApiKey && bizkluxSender);
+function resendEnabled() {
+  return Boolean(resendApiKey);
 }
 
 function testMode() {
-  return process.env.BIZKLUX_TEST_MODE === 'true';
+  return process.env.RESEND_TEST_MODE === 'true';
 }
 
 let logoBuffer = null;
@@ -234,13 +232,13 @@ async function render(template, data = {}) {
 }
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, service: 'neches-kitchen-email-service', bizklux: bizkluxEnabled(), port: process.env.PORT || 8080 });
+  res.json({ ok: true, service: 'neches-kitchen-email-service', resend: resendEnabled(), port: process.env.PORT || 8080 });
 });
 
 app.post('/send', async (req, res) => {
   if (!authorized(req)) return res.status(401).json({ error: 'Unauthorized' });
   if (rateLimited(req)) return res.status(429).json({ error: 'Email rate limit exceeded' });
-  if (!bizkluxEnabled() && !testMode()) return res.status(503).json({ error: 'Bizklux is not configured on the email service' });
+  if (!resendEnabled() && !testMode()) return res.status(503).json({ error: 'Resend is not configured on the email service' });
   const { to, template = 'custom', subject, data = {}, text, html } = req.body || {};
   if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(to))) return res.status(400).json({ error: 'A valid recipient email (to) is required' });
 
@@ -251,22 +249,22 @@ app.post('/send', async (req, res) => {
 
   if (testMode()) {
     console.log('[email-service] TEST MODE — would send email:', {
-      to, from: bizkluxSender || 'Neche\'s Kitchen <no-reply@bizklux.com>', subject: messageSubject,
+      to, from: mailFrom(), subject: messageSubject,
       html: messageHtml.slice(0, 200) + (messageHtml.length > 200 ? '...' : ''),
     });
     return res.json({ sent: true, id: 'test-' + Date.now(), mode: 'test' });
   }
 
   try {
-    const resp = await fetch(`${bizkluxBaseUrl}${bizkluxSendPath}`, {
+    const resp = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${bizkluxApiKey}`,
+        Authorization: `Bearer ${resendApiKey}`,
       },
       body: JSON.stringify({
+        from: mailFrom(),
         to: [String(to)],
-        from: bizkluxSender,
         subject: messageSubject,
         html: messageHtml,
         text: text || '',
@@ -275,10 +273,10 @@ app.post('/send', async (req, res) => {
     });
     const result = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      console.error('[email-service] bizklux failed:', result);
+      console.error('[email-service] resend failed:', result);
       return res.status(502).json({ error: 'Failed to send email' });
     }
-    return res.json({ sent: true, id: result?.id || result?.messageId || '' });
+    return res.json({ sent: true, id: result?.id || '' });
   } catch (err) {
     console.error('[email-service] send failed:', err.message);
     return res.status(502).json({ error: 'Failed to send email' });
