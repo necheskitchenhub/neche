@@ -19,6 +19,8 @@ export type PortalPageKey =
   | 'settings'
   | 'storefront'
   | 'content'
+  | 'inventory'
+  | 'recipes'
   | 'my-deliveries'
   | 'history'
   | 'earnings'

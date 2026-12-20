@@ -106,12 +106,17 @@ export const orderModel = {
   // the concurrency guard: a rider claim only succeeds from Ready with no
   // rider attached, so a second claim cannot overwrite the first. A
   // Delivered transition automatically records the following Completed event
-  // in the same transaction. Returns the updated order, or null when the
-  // order is no longer in expectedStatus.
-  async transition({ orderId, expectedStatus, status, actorRole, actorId = null, actorName = '', note = '', patch = {} }) {
+  // in the same transaction. beforeUpdate runs inside the same transaction
+  // immediately after BEGIN and before the status UPDATE; throwing from it
+  // leaves no writes (and, on PostgreSQL, rolls the whole thing back). It is
+  // used for the one-time stock deduction on New -> Preparing, which must
+  // happen before the status is committed. Returns the updated order, or null
+  // when the order is no longer in expectedStatus.
+  async transition({ orderId, expectedStatus, status, actorRole, actorId = null, actorName = '', note = '', patch = {}, beforeUpdate = null }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      if (beforeUpdate) await beforeUpdate(client);
       const values = [orderId, expectedStatus, status];
       const sets = ['status=$3', 'updated_at=NOW()'];
       for (const [column, value] of Object.entries(patch)) {

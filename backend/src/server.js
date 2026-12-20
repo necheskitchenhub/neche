@@ -5,6 +5,12 @@ import { config } from './config/index.js';
 import { startCampaignWorker } from './jobs/campaignWorker.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
 import { pool } from './config/db.js';
+import { runMigrations } from '../sql/migrations/run-migrations.js';
+
+runMigrations().catch((err) => {
+  console.error('[migrations] failed to run migrations on boot:', err.message);
+  process.exit(1);
+});
 
 startCampaignWorker();
 startEmailWorker();

@@ -34,3 +34,30 @@ export type MenuItem = {
   image_url?: string;
   available?: boolean;
 };
+
+export type InventoryItem = {
+  id: string;
+  name: string;
+  unit: string;
+};
+
+export type StockItem = {
+  id: string;
+  outlet_id: string;
+  outlet_name: string;
+  inventory_item_id: string;
+  inventory_item_name: string;
+  unit: string;
+  qty: number;
+  min_level?: number;
+  updated_at?: string;
+};
+
+export type RecipeIngredient = {
+  id?: string;
+  menu_item_id: string;
+  inventory_item_id: string;
+  inventory_item_name: string;
+  unit: string;
+  qty: number;
+};

@@ -7,8 +7,12 @@ import {
   Users,
   Utensils,
   CreditCard,
+  Box,
+  ClipboardList,
 } from 'lucide-react';
 import { BossPortal } from './pages/Overview';
+import { InventoryPage } from '../../pages/Inventory';
+import { RecipesPage } from '../../pages/Recipes';
 import type { PortalConfig } from '../types';
 
 export const bossPortal: PortalConfig = {
@@ -22,6 +26,8 @@ export const bossPortal: PortalConfig = {
     { label: 'Customers', path: 'customers', page: 'customers', icon: Users },
     { label: 'Campaigns', path: 'campaigns', page: 'campaigns', icon: Megaphone },
     { label: 'Menu & products', path: 'menu', page: 'menu', icon: Utensils },
+    { label: 'Recipes', path: 'recipes', page: 'recipes', icon: ClipboardList },
+    { label: 'Inventory', path: 'inventory', page: 'inventory', icon: Box },
     { label: 'Outlets', path: 'outlets', page: 'outlets', icon: Store },
     { label: 'Payments', path: 'payments', page: 'payments', icon: CreditCard },
     { label: 'Reports', path: 'reports', page: 'reports', icon: TrendingUp },

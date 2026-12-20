@@ -35,7 +35,15 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({} as Record<string, unknown>));
-    throw new Error(typeof body.error === 'string' ? body.error : `API request failed (${response.status})`);
+    let message = typeof body.error === 'string' ? body.error : `API request failed (${response.status})`;
+    const details = body.details as { shortfalls?: Array<{ name: string; required: number; available: number; unit?: string }> } | undefined;
+    const shortfalls = details?.shortfalls;
+    if (Array.isArray(shortfalls) && shortfalls.length > 0) {
+      message += ': ' + shortfalls
+        .map((s) => `${s.name} needs ${s.required} ${s.unit || ''} but only ${s.available} available`)
+        .join('; ');
+    }
+    throw new Error(message);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -49,6 +57,9 @@ const del = <T,>(p: string) => apiRequest<T>(p, { method: 'DELETE' });
 // ---------- Raw API shapes ----------
 export type ApiMenuItem = { id: string; name: string; category: string; price: number | string; description?: string; image_url?: string; tag?: string; popular?: boolean; available?: boolean };
 export type ApiOutlet = { id: string; name: string; address: string; phone?: string; email?: string; hours?: string; status?: string; archived_at?: string | null; delivery_fee?: number | null };
+export type ApiInventoryItem = { id: string; name: string; unit: string };
+export type ApiStockItem = { id: string; outlet_id: string; outlet_name: string; inventory_item_id: string; inventory_item_name: string; unit: string; qty: number | string; min_level?: number | string; updated_at?: string };
+export type ApiRecipeIngredient = { id?: string; menu_item_id: string; inventory_item_id: string; inventory_item_name: string; unit: string; qty: number | string };
 export type ApiOrder = {
   id: string; customer_name: string; customer_phone?: string; customer_email?: string; customer_address?: string; fulfilment?: string; notes?: string;
   items: unknown; total: number | string; subtotal?: number | string; delivery_fee?: number | string; discount?: number | string;
@@ -188,6 +199,19 @@ export const menuApi = {
   update: (id: string, body: Record<string, unknown>) => put<ApiMenuItem>(`/menu/${id}`, body),
   setAvailability: (id: string, available: boolean) => patch<ApiMenuItem>(`/menu/${id}/availability`, { available }),
   remove: (id: string) => del(`/menu/${id}`),
+};
+export const inventoryApi = {
+  listItems: () => get<ApiInventoryItem[]>('/inventory/items'),
+  createItem: (body: Record<string, unknown>) => post<ApiInventoryItem>('/inventory/items', body),
+  listStock: (outletId?: string | null) => {
+    const qs = outletId ? `?outletId=${encodeURIComponent(outletId)}` : '';
+    return get<ApiStockItem[]>(`/inventory/stock${qs}`);
+  },
+  setStock: (body: { outletId: string; inventoryItemId: string; qty: number; minLevel?: number }) =>
+    put<ApiStockItem>('/inventory/stock', body),
+  listRecipe: (menuItemId: string) => get<ApiRecipeIngredient[]>(`/inventory/recipes/${menuItemId}`),
+  setRecipe: (menuItemId: string, body: Record<string, unknown>) =>
+    put<ApiRecipeIngredient[]>(`/inventory/recipes/${menuItemId}`, body),
 };
 export const outletsApi = {
   list: () => get<ApiOutlet[]>('/outlets'),

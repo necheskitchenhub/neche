@@ -14,6 +14,7 @@ import { getDocsPage, getOpenapiSpec } from './controllers/docsController.js';
 import authRoutes from './routes/auth.js';
 import ordersRoutes from './routes/orders.js';
 import menuRoutes from './routes/menu.js';
+import inventoryRoutes from './routes/inventory.js';
 import outletsRoutes from './routes/outlets.js';
 import locationsRoutes from './routes/locations.js';
 import campaignsRoutes from './routes/campaigns.js';
@@ -95,7 +96,7 @@ function setCachedHealth(data) {
 
 // --- Per-route rate limiters ---
 const rateLimitAuth = rateLimit({ windowMs: 60000, max: 30, key: 'auth' });      // login/register
-const rateLimitOrders = rateLimit({ windowMs: 60000, max: 60, key: 'orders' });  // place order
+const rateLimitOrders = rateLimit({ windowMs: 60000, max: Number(process.env.RATE_LIMIT_ORDERS_MAX || 60), key: 'orders' });  // place order
 const rateLimitPayments = rateLimit({ windowMs: 60000, max: 30, key: 'payments' }); // payment verify
 const rateLimitGlobal = rateLimit({ windowMs: 60000, max: 300, key: 'global' });
 
@@ -168,6 +169,7 @@ export function createApp() {
   app.use('/api/orders', rateLimitOrders, ordersRoutes);
   app.use('/api/cart', cartRoutes);
   app.use('/api/menu', menuRoutes);
+app.use('/api/inventory', inventoryRoutes);
   app.use('/api/outlets', outletsRoutes);
   app.use('/api/locations', locationsRoutes);
   app.use('/api/campaigns', campaignsRoutes);

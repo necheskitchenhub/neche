@@ -15,6 +15,7 @@ delete process.env.EMAIL_SERVICE_URL;
 delete process.env.EMAIL_SERVICE_SECRET;
 process.env.JWT_SECRET = 'integration-test-secret';
 process.env.NODE_ENV = 'test';
+process.env.RATE_LIMIT_ORDERS_MAX = '100000';
 
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const db = newDb();
@@ -56,6 +57,7 @@ let base;
 let tokens = {};
 let menuIds = {};
 let outletId = null;
+let inventory = {};
 
 async function api(pathname, { method = 'GET', token, body, form, headers = {} } = {}) {
   const res = await fetch(`${base}${pathname}`, {
@@ -126,6 +128,33 @@ async function makeOrder(phone = `080${Math.floor(10000000 + Math.random() * 899
   return r.data;
 }
 
+async function stockQty(itemId, outletIdArg = outletId) {
+  const r = await pool.query(
+    'SELECT qty FROM stock_items WHERE outlet_id=$1 AND inventory_item_id=$2',
+    [outletIdArg, itemId]
+  );
+  return Number(r.rows[0]?.qty ?? 0);
+}
+
+async function setStock(itemId, qty, outletIdArg = outletId) {
+  const r = await api('/api/inventory/stock', {
+    method: 'PUT',
+    token: tokens.boss,
+    body: { outletId: outletIdArg, inventoryItemId: itemId, qty },
+  });
+  assert.equal(r.status, 200, r.text);
+  return r.data;
+}
+
+async function getDeduction(orderId, token = tokens.boss) {
+  return api(`/api/inventory/orders/${orderId}/deduction`, { token });
+}
+
+async function movementCount(orderId) {
+  const r = await pool.query('SELECT count(*)::int AS c FROM stock_movements WHERE order_id=$1', [orderId]);
+  return r.rows[0].c;
+}
+
 before(async () => {
   const schema = fs.readFileSync(path.join(backendRoot, 'sql', 'schema.sql'), 'utf8')
     .replace(/CREATE EXTENSION IF NOT EXISTS pgcrypto;/, '-- pg-mem provides gen_random_uuid natively');
@@ -159,6 +188,39 @@ before(async () => {
     "INSERT INTO menu_items(name,category,price,description) VALUES('Dodo','Sides',900,'Sweet plantain') RETURNING id"
   );
   menuIds.dodo = dodo.rows[0].id;
+
+  // Seed a small but predictable BOM + stock so the automatic stock
+  // deduction tests (and existing preparation flows) have enough inventory.
+  const inventoryItem = async (name, unit = 'pcs') => (
+    (await pool.query('INSERT INTO inventory_items(name,unit) VALUES($1,$2) RETURNING id', [name, unit])).rows[0].id
+  );
+  const riceId = await inventoryItem('Rice', 'kg');
+  const chickenId = await inventoryItem('Chicken', 'kg');
+  const plantainId = await inventoryItem('Plantain', 'bunch');
+  inventory.riceId = riceId;
+  inventory.chickenId = chickenId;
+  inventory.plantainId = plantainId;
+  await pool.query(
+    'INSERT INTO menu_recipes(menu_item_id,inventory_item_id,qty,unit) VALUES($1,$2,1,$3)',
+    [menuIds.jollof, riceId, 'kg']
+  );
+  await pool.query(
+    'INSERT INTO menu_recipes(menu_item_id,inventory_item_id,qty,unit) VALUES($1,$2,0.5,$3)',
+    [menuIds.jollof, chickenId, 'kg']
+  );
+  await pool.query(
+    'INSERT INTO menu_recipes(menu_item_id,inventory_item_id,qty,unit) VALUES($1,$2,1,$3)',
+    [menuIds.dodo, plantainId, 'bunch']
+  );
+  const secondOutlet = await pool.query("SELECT id FROM outlets WHERE name='UI Second Gate'");
+  for (const o of [outletId, secondOutlet.rows[0].id]) {
+    for (const [invId, qty] of [[riceId, 100000], [chickenId, 50000], [plantainId, 100000]]) {
+      await pool.query(
+        'INSERT INTO stock_items(outlet_id,inventory_item_id,qty) VALUES($1,$2,$3)',
+        [o, invId, qty]
+      );
+    }
+  }
 
   await pool.query(
     "INSERT INTO settings(key,value) VALUES('restaurant',$1)",
@@ -1014,4 +1076,268 @@ test('deactivated accounts lose access immediately despite a valid JWT', async (
   });
   assert.equal(order.status, 201, order.text);
   assert.equal(Number(order.data.discount), 0);
+});
+
+test('stock is deducted exactly once, atomically, when the chef starts preparing', async () => {
+  const order = await makeOrder();
+  const riceBefore = await stockQty(inventory.riceId);
+  const chickenBefore = await stockQty(inventory.chickenId);
+
+  // Nothing is deducted merely by creating the order.
+  assert.equal((await getDeduction(order.id)).status, 404);
+
+  const prep = await api(`/api/orders/${order.id}/status`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { status: 'Preparing' },
+  });
+  assert.equal(prep.status, 200, prep.text);
+  assert.equal(prep.data.status, 'Preparing');
+
+  assert.equal(await stockQty(inventory.riceId), riceBefore - 2, 'jollof x2 needs 2kg rice');
+  assert.equal(await stockQty(inventory.chickenId), chickenBefore - 1, 'jollof x2 needs 1kg chicken');
+
+  const ded = await getDeduction(order.id);
+  assert.equal(ded.status, 200, ded.text);
+  assert.equal(ded.data.override_reason, '');
+  assert.deepEqual(ded.data.shortfalls, []);
+  const rice = ded.data.items.find((i) => i.inventory_item_id === inventory.riceId);
+  const chicken = ded.data.items.find((i) => i.inventory_item_id === inventory.chickenId);
+  assert.equal(rice.required, 2);
+  assert.equal(rice.deducted, 2);
+  assert.equal(chicken.required, 1);
+  assert.equal(chicken.deducted, 1);
+});
+
+test('insufficient stock blocks preparation and deducts nothing', async () => {
+  await setStock(inventory.riceId, 1);
+  const order = await makeOrder();
+  const chickenBefore = await stockQty(inventory.chickenId);
+  const res = await api(`/api/orders/${order.id}/status`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { status: 'Preparing' },
+  });
+  assert.equal(res.status, 409, res.text);
+  assert.match(res.data.error, /Insufficient stock/);
+  const shortfall = res.data.details.shortfalls.find((s) => s.inventory_item_id === inventory.riceId);
+  assert.ok(shortfall, 'rice shortfall reported');
+  assert.equal(shortfall.required, 2);
+  assert.equal(shortfall.available, 1);
+
+  // No partial deduction: neither rice nor chicken changed.
+  assert.equal(await stockQty(inventory.riceId), 1);
+  assert.equal(await stockQty(inventory.chickenId), chickenBefore);
+
+  const orderNow = await api(`/api/orders/${order.id}`, { token: tokens.boss });
+  assert.equal(orderNow.data.status, 'New');
+  assert.equal((await getDeduction(order.id)).status, 404);
+
+  await setStock(inventory.riceId, 100000);
+});
+
+test('missing recipe blocks preparation and flags the order', async () => {
+  const mystery = (await pool.query(
+    "INSERT INTO menu_items(name,category,price,description) VALUES('Mystery Item','Test',500,'No recipe') RETURNING id"
+  )).rows[0].id;
+
+  const order = await api('/api/orders', {
+    method: 'POST',
+    body: {
+      customer_name: 'Missing Recipe Customer',
+      customer_phone: '08055500001',
+      fulfilment: 'Pickup',
+      outlet_name: 'UI Main Gate',
+      items: [{ id: mystery, name: 'Mystery Item', price: 500, qty: 2 }],
+    },
+  });
+  assert.equal(order.status, 201, order.text);
+
+  const riceBefore = await stockQty(inventory.riceId);
+  const res = await api(`/api/orders/${order.data.id}/status`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { status: 'Preparing' },
+  });
+  assert.equal(res.status, 409, res.text);
+  assert.match(res.data.error, /no recipe/i);
+  assert.ok(res.data.details.missing.some((m) => m.menu_item_id === mystery));
+  assert.equal(await stockQty(inventory.riceId), riceBefore, 'nothing deducted');
+
+  const orderNow = await api(`/api/orders/${order.data.id}`, { token: tokens.boss });
+  assert.equal(orderNow.data.status, 'New');
+  assert.equal(orderNow.data.inventory_flag, 'missing_recipe');
+  assert.ok(orderNow.data.inventory_flagged_at);
+});
+
+test('concurrent preparation deducts stock exactly once', async () => {
+  const order = await makeOrder();
+  const riceBefore = await stockQty(inventory.riceId);
+
+  const [a, b] = await Promise.all([
+    api(`/api/orders/${order.id}/status`, { method: 'PATCH', token: tokens.chef, body: { status: 'Preparing' } }),
+    api(`/api/orders/${order.id}/status`, { method: 'PATCH', token: tokens.chef, body: { status: 'Preparing' } }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409], 'exactly one preparation wins');
+
+  assert.equal(await stockQty(inventory.riceId), riceBefore - 2, 'only one deduction applied');
+  const ded = await getDeduction(order.id);
+  assert.equal(ded.status, 200, ded.text);
+  const rice = ded.data.items.find((i) => i.inventory_item_id === inventory.riceId);
+  assert.equal(rice.deducted, 2);
+});
+
+test('boss can override a shortage with an audited reason and partial deduction', async () => {
+  await setStock(inventory.riceId, 1);
+  const order = await makeOrder();
+  const chickenBefore = await stockQty(inventory.chickenId);
+
+  const res = await api(`/api/orders/${order.id}/status`, {
+    method: 'PATCH',
+    token: tokens.boss,
+    body: { status: 'Preparing', override_reason: 'Emergency - cook with available stock' },
+  });
+  assert.equal(res.status, 200, res.text);
+
+  const ded = await getDeduction(order.id);
+  assert.equal(ded.status, 200, ded.text);
+  assert.equal(ded.data.override_reason, 'Emergency - cook with available stock');
+  const rice = ded.data.items.find((i) => i.inventory_item_id === inventory.riceId);
+  assert.equal(rice.required, 2);
+  assert.equal(rice.deducted, 1);
+  assert.equal(rice.shortfall, 1);
+  assert.equal(ded.data.shortfalls.length, 1);
+  assert.equal(await stockQty(inventory.riceId), 0);
+  assert.equal(await stockQty(inventory.chickenId), chickenBefore - 1);
+
+  const audits = await pool.query(
+    "SELECT meta FROM audit_logs WHERE action='inventory.stock_override' AND entity_id=$1",
+    [order.id]
+  );
+  assert.equal(audits.rowCount, 1, 'override is audited');
+  const meta = typeof audits.rows[0].meta === 'string' ? JSON.parse(audits.rows[0].meta) : audits.rows[0].meta;
+  assert.equal(meta.reason, 'Emergency - cook with available stock');
+  assert.equal(meta.actor.role, 'boss');
+
+  await setStock(inventory.riceId, 100000);
+});
+
+test('chef cannot override a stock shortage', async () => {
+  await setStock(inventory.riceId, 1);
+  const order = await makeOrder();
+  const riceBefore = await stockQty(inventory.riceId);
+
+  const res = await api(`/api/orders/${order.id}/status`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { status: 'Preparing', override_reason: 'just do it' },
+  });
+  assert.equal(res.status, 403, res.text);
+  assert.equal(await stockQty(inventory.riceId), riceBefore);
+  assert.equal((await getDeduction(order.id)).status, 404);
+
+  await setStock(inventory.riceId, 100000);
+});
+
+test('inventory admin endpoints manage items, stock and recipes', async () => {
+  const denied = await api('/api/inventory/items', {
+    method: 'POST',
+    token: tokens.chef,
+    body: { name: 'Chef Ingredient', unit: 'pcs' },
+  });
+  assert.equal(denied.status, 403, 'chefs cannot manage inventory');
+
+  const item = await api('/api/inventory/items', {
+    method: 'POST',
+    token: tokens.boss,
+    body: { name: 'Test Ingredient', unit: 'kg' },
+  });
+  assert.equal(item.status, 201, item.text);
+
+  const dish = await api('/api/menu', {
+    method: 'POST',
+    token: tokens.boss,
+    body: { name: 'Inventory Test Dish', category: 'Test', price: 1000, description: 'Recipe endpoint test' },
+  });
+  assert.equal(dish.status, 201, dish.text);
+
+  const recipe = await api(`/api/inventory/recipes/${dish.data.id}`, {
+    method: 'PUT',
+    token: tokens.boss,
+    body: { ingredients: [{ inventoryItemId: item.data.id, qty: 0.25, unit: 'kg' }] },
+  });
+  assert.equal(recipe.status, 200, recipe.text);
+  assert.equal(recipe.data.length, 1);
+  assert.equal(recipe.data[0].inventory_item_name, 'Test Ingredient');
+
+  const listed = await api(`/api/inventory/recipes/${dish.data.id}`, { token: tokens.chef });
+  assert.equal(listed.status, 200);
+  assert.equal(listed.data[0].inventory_item_name, 'Test Ingredient');
+
+  const stock = await api('/api/inventory/stock', {
+    method: 'PUT',
+    token: tokens.boss,
+    body: { outletId, inventoryItemId: item.data.id, qty: 12.5 },
+  });
+  assert.equal(stock.status, 200, stock.text);
+  assert.equal(Number(stock.data.qty), 12.5);
+
+  const stockList = await api(`/api/inventory/stock?outletId=${outletId}`, { token: tokens.chef });
+  assert.equal(stockList.status, 200);
+  const row = stockList.data.find((s) => s.inventory_item_id === item.data.id);
+  assert.ok(row, 'stock row is listed per outlet');
+  assert.equal(Number(row.qty), 12.5);
+});
+
+test('later statuses do not re-deduct and cancellation does not restore stock', async () => {
+  const order = await makeOrder();
+  const prep = await api(`/api/orders/${order.id}/status`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { status: 'Preparing' },
+  });
+  assert.equal(prep.status, 200, prep.text);
+  const riceAfterPrep = await stockQty(inventory.riceId);
+  const movementsBefore = await movementCount(order.id);
+  const dedBefore = await getDeduction(order.id);
+
+  // Advance through the rest of the workflow; stock must not move again.
+  assert.equal((await api(`/api/orders/${order.id}/status`, { method: 'PATCH', token: tokens.chef, body: { status: 'Ready' } })).status, 200);
+  assert.equal((await api(`/api/orders/${order.id}/status`, { method: 'PATCH', token: tokens.dispatch, body: { status: 'Assigned' } })).status, 200);
+  assert.equal((await api(`/api/orders/${order.id}/status`, { method: 'PATCH', token: tokens.dispatch, body: { status: 'Picked up' } })).status, 200);
+  assert.equal((await api(`/api/orders/${order.id}/status`, { method: 'PATCH', token: tokens.dispatch, body: { status: 'Out for delivery' } })).status, 200);
+  const delivered = await api(`/api/orders/${order.id}/status`, {
+    method: 'PATCH',
+    token: tokens.dispatch,
+    body: { status: 'Delivered' },
+  });
+  assert.equal(delivered.status, 200, delivered.text);
+  assert.equal(delivered.data.status, 'Completed');
+
+  assert.equal(await stockQty(inventory.riceId), riceAfterPrep, 'no re-deduction after preparation');
+  assert.equal(await movementCount(order.id), movementsBefore, 'no extra stock movements');
+  const dedAfter = await getDeduction(order.id);
+  assert.equal(dedAfter.data.items.length, dedBefore.data.items.length);
+  for (const item of dedAfter.data.items) {
+    assert.equal(item.deducted, dedBefore.data.items.find((d) => d.inventory_item_id === item.inventory_item_id).deducted);
+  }
+
+  // Cancelling a prepared order must not auto-restore inventory.
+  const cancelOrder = await makeOrder();
+  assert.equal((await api(`/api/orders/${cancelOrder.id}/status`, {
+    method: 'PATCH', token: tokens.chef, body: { status: 'Preparing' },
+  })).status, 200);
+  const riceCancelled = await stockQty(inventory.riceId);
+  const movementsCancelled = await movementCount(cancelOrder.id);
+  const cancel = await api(`/api/orders/${cancelOrder.id}/status`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { status: 'Cancelled', note: 'Customer cancelled' },
+  });
+  assert.equal(cancel.status, 200, cancel.text);
+  assert.equal(await stockQty(inventory.riceId), riceCancelled, 'no automatic restock on cancel');
+  assert.equal(await movementCount(cancelOrder.id), movementsCancelled, 'no restock movement');
+  const cancelledDed = await getDeduction(cancelOrder.id);
+  assert.equal(cancelledDed.status, 200);
+  assert.equal(cancelledDed.data.reversed_at, null, 'deduction remains recorded as active');
 });

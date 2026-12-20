@@ -10,7 +10,9 @@ export function notFoundHandler(req, res, next) {
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, _next) {
   if (err instanceof ApiError) {
-    return res.status(err.status).json({ error: err.message });
+    const body = { error: err.message };
+    if (err.details !== undefined) body.details = err.details;
+    return res.status(err.status).json(body);
   }
   if (err instanceof multer.MulterError) {
     return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Image must be 5MB or smaller' : 'Upload failed' });

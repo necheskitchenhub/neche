@@ -61,6 +61,8 @@ import { FeedbackPage } from './pages/Feedback';
 import { CampaignsPage } from './pages/Campaigns';
 import { MenuPage } from './pages/Menu';
 import { OutletsPage } from './pages/Outlets';
+import { InventoryPage } from './pages/Inventory';
+import { RecipesPage } from './pages/Recipes';
 import { ReportsPage } from './pages/Reports';
 import { SettingsPage } from './pages/Settings';
 import { OutletSelect } from './components/OutletSelect';
@@ -520,6 +522,8 @@ export function AdminApp() {
     menu: <MenuPage setMenuItems={setEditableMenuItems} category={category} setCategory={setCategory} money={money} flash={flash} />,
     content: <ContentStudioPage flash={flash} />,
     outlets: <OutletsPage setOutlet={setOutlet} flash={flash} />,
+    inventory: <InventoryPage flash={flash} />,
+    recipes: <RecipesPage flash={flash} />,
     reports: <ReportsPage flash={flash} />,
     settings: <SettingsPage flash={flash} />,
     storefront: <StorefrontPage category={category} setCategory={setCategory} menuItems={editableMenuItems.filter((m) => m.available !== false)} money={money} cart={cart} cartTotal={cartTotal} addToCart={addToCart} setShowNewOrder={setShowNewOrder} />,

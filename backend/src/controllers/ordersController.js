@@ -3,7 +3,7 @@ import { orderModel } from '../models/orderModel.js';
 import { outletModel } from '../models/outletModel.js';
 import { notificationModel } from '../models/notificationModel.js';
 import { audit } from '../middleware/authMiddleware.js';
-import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+import { badRequest, conflict, forbidden, notFound, ApiError } from '../utils/errors.js';
 import { cleanString, parsePaging } from '../validators/primitives.js';
 import { validateOrderCreate, validateOrderStatus } from '../validators/requestValidators.js';
 import { newTrackingCode } from '../utils/authCrypto.js';
@@ -11,6 +11,8 @@ import { priceOrderItems, promoDiscountFor, deliveryFeeFor, recordOrderCustomer 
 import { notifyOrderStatusEmail } from '../services/emailService.js';
 import { sendOrderStatusUpdate } from '../services/whatsappFollowup.js';
 import { createOrderQrPayload, hashOrderQrPayload, qrExpiry, verifyOrderQrPayload } from '../services/orderQrService.js';
+import { deductForOrder, MissingRecipesError } from '../services/inventoryService.js';
+import { inventoryModel } from '../models/inventoryModel.js';
 
 // Phase 6 workflow (backend-enforced, no arbitrary transitions):
 // NEW -> PREPARING -> READY -> ASSIGNED -> PICKED UP -> OUT FOR DELIVERY
@@ -18,7 +20,9 @@ import { createOrderQrPayload, hashOrderQrPayload, qrExpiry, verifyOrderQrPayloa
 const NEXT_STATUS = {
   New: 'Preparing',
   Preparing: 'Ready',
-  Ready: 'Out for delivery',
+  Ready: 'Assigned',
+  Assigned: 'Picked up',
+  'Picked up': 'Out for delivery',
   'Out for delivery': 'Delivered',
 };
 const PREVIOUS_FOR_TARGET = Object.fromEntries(Object.entries(NEXT_STATUS).map(([prev, next]) => [next, prev]));
@@ -26,15 +30,16 @@ const PREVIOUS_FOR_TARGET = Object.fromEntries(Object.entries(NEXT_STATUS).map((
 const TARGET_ROLES = {
   Preparing: ['chef', 'super-admin'],
   Ready: ['chef', 'super-admin'],
+  Assigned: ['dispatch', 'super-admin'],
+  'Picked up': ['dispatch', 'super-admin'],
   'Out for delivery': ['dispatch', 'super-admin'],
   Delivered: ['dispatch', 'super-admin'],
-  Completed: ['system'],
 };
-// Cancellation is a side exit before pickup. Dispatch/customer can never cancel.
+// Cancellation is a side exit before delivery. Dispatch/customer can never cancel.
 const CANCELLABLE_FROM = {
-  chef: ['New', 'Preparing', 'Ready'],
-  boss: ['New', 'Preparing', 'Ready'],
-  'super-admin': ['New', 'Preparing', 'Ready'],
+  chef: ['New', 'Preparing', 'Ready', 'Assigned', 'Picked up'],
+  boss: ['New', 'Preparing', 'Ready', 'Assigned', 'Picked up'],
+  'super-admin': ['New', 'Preparing', 'Ready', 'Assigned', 'Picked up'],
 };
 const STAFF_DISCOUNT_ROLES = ['chef', 'boss', 'super-admin'];
 
@@ -262,6 +267,23 @@ export async function confirmOrderQr(req, res) {
   return res.json({ confirmed: true, order: publicOrder(updated) });
 }
 
+const transitionLocks = new Map();
+
+function withOrderLock(orderId, fn) {
+  const previous = transitionLocks.get(orderId) || Promise.resolve();
+  let release;
+  const next = previous.then(() => new Promise((resolve) => { release = resolve; }));
+  transitionLocks.set(orderId, next);
+  return previous.then(async () => {
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (transitionLocks.get(orderId) === next) transitionLocks.delete(orderId);
+    }
+  });
+}
+
 export async function setOrderStatus(req, res) {
   const error = validateOrderStatus(req.body || {});
   if (error) throw badRequest(error);
@@ -273,6 +295,16 @@ export async function setOrderStatus(req, res) {
   if (!order) throw notFound('Order not found');
   if (req.user.role === 'chef' && order.outlet_name !== req.user.outlet_name) throw forbidden('This order belongs to another outlet');
   const previousStatus = order.status;
+
+  // Stock deduction runs only on the New -> Preparing transition, atomically
+  // with the status change. Override is restricted to boss/super-admin and
+  // requires a recorded reason (audited + stored on the deduction).
+  const overrideReason = status === 'Preparing' && previousStatus === 'New'
+    ? cleanString(req.body.override_reason || '', 500)
+    : '';
+  if (overrideReason && role !== 'boss' && role !== 'super-admin') {
+    throw forbidden('Only a boss or super-admin can override a stock shortage');
+  }
 
   const patch = {};
   if (status === 'Cancelled') {
@@ -287,35 +319,83 @@ export async function setOrderStatus(req, res) {
     patch.cancelled_reason = note;
   } else {
     if (!(TARGET_ROLES[status] || []).includes(role)) {
-      throw forbidden(`The ${role} role cannot set an order to ${status}`);
+      // Boss normally cannot run kitchen statuses, but may override a stock
+      // shortage (and therefore start preparing) with a recorded reason.
+      if (status === 'Preparing' && previousStatus === 'New' && role === 'boss' && overrideReason) {
+        // allowed below
+      } else {
+        throw forbidden(`The ${role} role cannot set an order to ${status}`);
+      }
     }
     const expectedPrevious = PREVIOUS_FOR_TARGET[status];
     if (previousStatus !== expectedPrevious) {
       if (status === 'Assigned') throw conflict('Order has already been claimed or is not ready for dispatch');
       throw conflict(`Invalid transition from ${previousStatus} to ${status}; expected ${expectedPrevious} -> ${status}`);
     }
-    if (status === 'Out for delivery') {
-      if (order.fulfilment === 'Pickup') throw forbidden('Pickup orders cannot be assigned to a delivery rider');
+    if (status === 'Assigned') {
       patch.rider_id = req.user.sub;
       patch.rider_name = req.user.name || '';
       patch.claimed_at = true;
     }
-    if (role === 'dispatch' && order.rider_id && String(order.rider_id) !== String(req.user.sub)) {
+    if (status === 'Picked up') patch.picked_up_at = true;
+    if (status === 'Out for delivery') {
+      if (order.fulfilment === 'Pickup') throw forbidden('Pickup orders cannot be assigned to a delivery rider');
+    }
+    if (role === 'dispatch' && order.rider_id && String(order.rider_id) !== String(req.user.sub)
+        && ['Picked up', 'Out for delivery', 'Delivered'].includes(status)) {
       throw forbidden('Only the rider assigned to this order can update its delivery progress');
     }
     if (status === 'Delivered') patch.delivered_at = true;
   }
 
-  const updated = await orderModel.transition({
+  const isPreparing = status === 'Preparing' && previousStatus === 'New';
+  const transitionOptions = (expected, targetOrder) => ({
     orderId: order.id,
-    expectedStatus: previousStatus,
+    expectedStatus: expected,
     status,
     actorRole: role,
     actorId: req.user.sub || null,
     actorName: req.user.name || '',
     note,
     patch,
+    beforeUpdate: isPreparing
+      ? async (client) => {
+          // Lock the order row first so a concurrent preparation cannot
+          // deduct twice, then deduct inside this same transaction. The
+          // deduction happens before the status UPDATE so a shortfall leaves
+          // no writes behind.
+          const lock = await client.query('SELECT status FROM orders WHERE id=$1 FOR UPDATE', [order.id]);
+          if (lock.rows[0]?.status !== 'New') {
+            throw new ApiError(409, 'Order status changed; cannot start preparing');
+          }
+          await deductForOrder(client, targetOrder, {
+            actor: { id: req.user.sub, role, name: req.user.name || '' },
+            overrideReason: overrideReason || null,
+          });
+        }
+      : null,
   });
+  const runTransition = (opts) => orderModel.transition(opts).catch(async (err) => {
+    if (err instanceof MissingRecipesError) {
+      // Flag the order for correction in a separate transaction (nothing was
+      // deducted or changed by the failed transition).
+      await inventoryModel.flagOrderMissingRecipes(order.id, err.details.missing).catch(() => {});
+    }
+    throw err;
+  });
+
+  let updated;
+  if (isPreparing) {
+    // Serialize preparation attempts per order in-process; the row lock and
+    // unique deduction key remain the authoritative guards across instances.
+    updated = await withOrderLock(order.id, async () => {
+      const fresh = await orderModel.findById(order.id);
+      if (fresh.status !== 'New') throw conflict('Order status changed; cannot start preparing');
+      return runTransition(transitionOptions('New', fresh));
+    });
+  } else {
+    updated = await runTransition(transitionOptions(previousStatus, order));
+  }
   if (!updated) {
     // Lost a race (e.g. another rider claimed the order first).
     throw status === 'Out for delivery'

@@ -282,9 +282,6 @@ export function ReportsPage({ flash }: ReportsProps) {
               >
                 <Download size={20} />
                 <span>Download Sales Summary PDF</span>
-                <span style={{ opacity: 0.8, fontSize: 13, fontWeight: 400 }}>
-                  ({orders.length} orders in selected period)
-                </span>
               </button>
 
               <button
@@ -316,9 +313,6 @@ export function ReportsPage({ flash }: ReportsProps) {
               >
                 <Download size={20} />
                 <span>Download Sales Book PDF</span>
-                <span style={{ opacity: 0.8, fontSize: 13, fontWeight: 400 }}>
-                  (Detailed orders · {orders.length} records)
-                </span>
               </button>
             </>
           )}
