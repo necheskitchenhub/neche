@@ -4,7 +4,6 @@ import {
   Activity,
   ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
   Bell,
   Bike,
   CalendarDays,
@@ -13,7 +12,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChefHat,
-  CircleHelp,
   Clock3,
   Shield,
   Coffee,
@@ -453,14 +451,6 @@ export function AdminApp() {
         </div>
       </div>
       <div className="sidebar-bottom">
-        <div className="help-card">
-          <div className="help-icon"><CircleHelp size={17} /></div>
-          <div>
-            <b>Need a hand?</b>
-            <small>Visit the help centre</small>
-          </div>
-          <ArrowUpRight size={14} />
-        </div>
         <div className="profile-row">
           <div className="profile-avatar">{(user.name || 'NK').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</div>
           <div>

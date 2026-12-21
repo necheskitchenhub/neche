@@ -154,11 +154,11 @@ export function RecipesPage({ flash }: RecipesProps) {
       {loading && <p style={{ color: '#9aaa9f' }}>Loading…</p>}
       {!loading && !loadError && (
         <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20, alignItems: 'start' }}>
-          <section className="panel" style={{ minHeight: 420 }}>
+          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
             <div className="panel-heading">
               <div><h3>Menu items</h3><p>Choose a dish to define its recipe.</p></div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10 }}>
+            <div style={{ overflow: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 6, padding: 10 }}>
               {menuItems.length === 0 && <p style={{ color: '#9aaa9f', padding: '0 10px 10px' }}>No menu items found. Add dishes on the Menu & products page first.</p>}
               {menuItems.map((item) => (
                 <button
@@ -181,19 +181,19 @@ export function RecipesPage({ flash }: RecipesProps) {
             </div>
           </section>
 
-          <section className="panel" style={{ minHeight: 420 }}>
+          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
             <div className="panel-heading">
               <div>
                 <h3>{selected ? `Recipe for "${selected.name}"` : 'Select a menu item'}</h3>
                 <p>Ingredients and quantities needed to prepare one order.</p>
               </div>
             </div>
-            {!selected ? (
-              <p style={{ padding: '0 20px 18px', color: '#9aaa9f' }}>Pick a menu item from the list to start editing its recipe.</p>
-            ) : (
-              <>
-                {ingredients.length === 0 && <p style={{ color: '#9aaa9f', padding: '0 20px 10px' }}>No ingredients yet. Add one below.</p>}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
+            <div style={{ overflow: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
+              {!selected ? (
+                <p style={{ color: '#9aaa9f', padding: '0 20px 18px' }}>Pick a menu item from the list to start editing its recipe.</p>
+              ) : (
+                <>
+                  {ingredients.length === 0 && <p style={{ color: '#9aaa9f', padding: '0 20px 10px' }}>No ingredients yet. Add one below.</p>}
                   {ingredients.map((ing, index) => (
                     <div key={index} style={{ display: 'grid', gridTemplateColumns: '1fr 120px 90px auto', gap: 8, alignItems: 'end', border: '1px solid #e4eae9', padding: 10, borderRadius: 8, background: '#fff' }}>
                       <select
@@ -239,20 +239,20 @@ export function RecipesPage({ flash }: RecipesProps) {
                   >
                     <Plus size={13} /> Add ingredient
                   </button>
-                </div>
-                <form onSubmit={handleSave} style={{ marginTop: 12, padding: 10, borderTop: '1px solid #dce5df' }}>
-                  <button
-                    className="primary-btn"
-                    type="submit"
-                    disabled={saving || busyId === selected?.id || ingredients.length === 0}
-                    style={{ padding: '8px 16px', fontSize: 14 }}
-                  >
-                    <Save size={14} /> {saving ? 'Saving…' : 'Save recipe'}
-                  </button>
-                  {busyId === selected.id && <span style={{ marginLeft: 10, fontSize: 12, color: '#126344', fontWeight: 600 }}>Saved</span>}
-                </form>
-              </>
-            )}
+                </>
+              )}
+            </div>
+            <form onSubmit={handleSave} style={{ marginTop: 'auto', padding: 10, borderTop: '1px solid #dce5df' }}>
+              <button
+                className="primary-btn"
+                type="submit"
+                disabled={saving || busyId === selected?.id || ingredients.length === 0}
+                style={{ padding: '8px 16px', fontSize: 14 }}
+              >
+                <Save size={14} /> {saving ? 'Saving…' : 'Save recipe'}
+              </button>
+              {selected && busyId === selected.id && <span style={{ marginLeft: 10, fontSize: 12, color: '#126344', fontWeight: 600 }}>Saved</span>}
+            </form>
           </section>
         </div>
       )}

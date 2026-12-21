@@ -21,7 +21,6 @@ export function InventoryPage({ flash }: InventoryProps) {
   const [selOutlet, setSelOutlet] = useState('');
   const [selItem, setSelItem] = useState('');
   const [qty, setQty] = useState('');
-  const [minLevel, setMinLevel] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -71,22 +70,14 @@ export function InventoryPage({ flash }: InventoryProps) {
       flash('Enter a valid quantity greater than or equal to zero.');
       return;
     }
-    const parsedMin = minLevel.trim() === '' ? null : Number(minLevel);
-    if (parsedMin !== null && (!Number.isFinite(parsedMin) || parsedMin < 0)) {
-      flash('Enter a valid minimum level, or leave it blank to keep the current minimum.');
-      return;
-    }
     setReceiving(true);
     try {
       const targetOutlets = selOutlet === 'ALL' ? outlets : [{ id: selOutlet, name: '' }];
       for (const o of targetOutlets) {
-        const existing = stockFor(selItem, o.id);
-        const min = parsedMin ?? Number(existing?.min_level ?? 0);
         await inventoryApi.setStock({
           outletId: o.id,
           inventoryItemId: selItem,
           qty: parsed,
-          minLevel: min,
         });
       }
       const rows = await inventoryApi.listStock();
@@ -98,7 +89,6 @@ export function InventoryPage({ flash }: InventoryProps) {
         }))
       );
       setQty('');
-      setMinLevel('');
       flash(selOutlet === 'ALL' ? 'Stock level updated for all outlets.' : 'Stock level updated.');
     } catch (err) {
       flash(`Could not update stock: ${err instanceof Error ? err.message : 'network error'}`);
@@ -196,10 +186,6 @@ export function InventoryPage({ flash }: InventoryProps) {
               <label>
                 <span>Quantity</span>
                 <input type="number" min="0" step="0.01" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" disabled={receiving} />
-              </label>
-              <label>
-                <span>Minimum level (blank = keep current)</span>
-                <input type="number" min="0" step="0.01" value={minLevel} onChange={(e) => setMinLevel(e.target.value)} placeholder="Leave blank to keep" disabled={receiving} />
               </label>
               <button className="primary-btn" type="submit" disabled={receiving || !selOutlet || !selItem || !qty.trim()}>
                 <Save size={14} /> {receiving ? 'Recording…' : 'Receive stock'}
