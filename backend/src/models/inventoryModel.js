@@ -19,7 +19,7 @@ export const inventoryModel = {
     const r = await q(
       client,
       `SELECT s.id, s.outlet_id, o.name AS outlet_name, s.inventory_item_id,
-              i.name AS inventory_item_name, i.unit, s.qty, s.updated_at
+              i.name AS inventory_item_name, i.unit, s.qty, s.min_level, s.updated_at
        FROM stock_items s
        JOIN outlets o ON o.id = s.outlet_id
        JOIN inventory_items i ON i.id = s.inventory_item_id

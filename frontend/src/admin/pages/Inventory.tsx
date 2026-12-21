@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Save, Trash2, AlertTriangle } from 'lucide-react';
 import { inventoryApi, outletsApi } from '../../lib/api';
 import type { InventoryItem, StockItem } from '../../types/admin';
@@ -9,8 +9,6 @@ type StockRow = StockItem & {
   min_level: number;
   qty: number;
 };
-
-const money = (n: number) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
 
 export function InventoryPage({ flash }: InventoryProps) {
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -23,8 +21,7 @@ export function InventoryPage({ flash }: InventoryProps) {
   const [selOutlet, setSelOutlet] = useState('');
   const [selItem, setSelItem] = useState('');
   const [qty, setQty] = useState('');
-  const [minLevel, setMinLevel] = useState('0');
-  const [busyCell, setBusyCell] = useState<string | null>(null);
+  const [minLevel, setMinLevel] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -74,20 +71,22 @@ export function InventoryPage({ flash }: InventoryProps) {
       flash('Enter a valid quantity greater than or equal to zero.');
       return;
     }
-    const parsedMin = Number(minLevel);
-    if (!Number.isFinite(parsedMin) || parsedMin < 0) {
-      flash('Enter a valid minimum level.');
+    const parsedMin = minLevel.trim() === '' ? null : Number(minLevel);
+    if (parsedMin !== null && (!Number.isFinite(parsedMin) || parsedMin < 0)) {
+      flash('Enter a valid minimum level, or leave it blank to keep the current minimum.');
       return;
     }
     setReceiving(true);
     try {
       const targetOutlets = selOutlet === 'ALL' ? outlets : [{ id: selOutlet, name: '' }];
       for (const o of targetOutlets) {
+        const existing = stockFor(selItem, o.id);
+        const min = parsedMin ?? Number(existing?.min_level ?? 0);
         await inventoryApi.setStock({
           outletId: o.id,
           inventoryItemId: selItem,
           qty: parsed,
-          minLevel: parsedMin,
+          minLevel: min,
         });
       }
       const rows = await inventoryApi.listStock();
@@ -99,77 +98,12 @@ export function InventoryPage({ flash }: InventoryProps) {
         }))
       );
       setQty('');
-      setMinLevel('0');
+      setMinLevel('');
       flash(selOutlet === 'ALL' ? 'Stock level updated for all outlets.' : 'Stock level updated.');
     } catch (err) {
       flash(`Could not update stock: ${err instanceof Error ? err.message : 'network error'}`);
     } finally {
       setReceiving(false);
-    }
-  };
-
-  const handleSaveCell = async (itemId: string, outletId: string, value: string) => {
-    if (!value.trim()) return;
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      flash('Enter a valid quantity.');
-      return;
-    }
-    const key = `${outletId}|${itemId}`;
-    setBusyCell(key);
-    try {
-      const row = stockFor(itemId, outletId);
-      await inventoryApi.setStock({
-        outletId,
-        inventoryItemId: itemId,
-        qty: parsed,
-        minLevel: row?.min_level ?? 0,
-      });
-      const rows = await inventoryApi.listStock();
-      setStock(
-        rows.map((r) => ({
-          ...r,
-          qty: Number(r.qty),
-          min_level: Number(r.min_level ?? 0),
-        }))
-      );
-      flash('Stock level updated.');
-    } catch (err) {
-      flash(`Could not update stock: ${err instanceof Error ? err.message : 'network error'}`);
-    } finally {
-      setBusyCell(null);
-    }
-  };
-
-  const handleSaveMinLevel = async (itemId: string, outletId: string, value: string) => {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      flash('Enter a valid minimum level.');
-      return;
-    }
-    const key = `min-${outletId}|${itemId}`;
-    setBusyCell(key);
-    try {
-      const row = stockFor(itemId, outletId);
-      await inventoryApi.setStock({
-        outletId,
-        inventoryItemId: itemId,
-        qty: row?.qty ?? 0,
-        minLevel: parsed,
-      });
-      const rows = await inventoryApi.listStock();
-      setStock(
-        rows.map((r) => ({
-          ...r,
-          qty: Number(r.qty),
-          min_level: Number(r.min_level ?? 0),
-        }))
-      );
-      flash('Minimum level updated.');
-    } catch (err) {
-      flash(`Could not update minimum level: ${err instanceof Error ? err.message : 'network error'}`);
-    } finally {
-      setBusyCell(null);
     }
   };
 
@@ -264,8 +198,8 @@ export function InventoryPage({ flash }: InventoryProps) {
                 <input type="number" min="0" step="0.01" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0" disabled={receiving} />
               </label>
               <label>
-                <span>Minimum level</span>
-                <input type="number" min="0" step="0.01" value={minLevel} onChange={(e) => setMinLevel(e.target.value)} placeholder="0" disabled={receiving} />
+                <span>Minimum level (blank = keep current)</span>
+                <input type="number" min="0" step="0.01" value={minLevel} onChange={(e) => setMinLevel(e.target.value)} placeholder="Leave blank to keep" disabled={receiving} />
               </label>
               <button className="primary-btn" type="submit" disabled={receiving || !selOutlet || !selItem || !qty.trim()}>
                 <Save size={14} /> {receiving ? 'Recording…' : 'Receive stock'}
@@ -299,8 +233,6 @@ export function InventoryPage({ flash }: InventoryProps) {
                         const available = row ? Number(row.qty || 0) : 0;
                         const required = row ? Number(row.min_level || 0) : 0;
                         const below = required > 0 && available < required;
-                        const editingQty = busyCell === `${outlet.id}|${item.id}`;
-                        const editingMin = busyCell === `min-${outlet.id}|${item.id}`;
                         return (
                           <tr
                             key={`${outlet.id}|${item.id}`}
@@ -313,60 +245,10 @@ export function InventoryPage({ flash }: InventoryProps) {
                             <td style={{ padding: 10 }}>{item.name}</td>
                             <td style={{ padding: 10, color: '#6b7a72' }}>{item.unit}</td>
                             <td style={{ padding: 10 }}>
-                              {editingMin ? (
-                                <input
-                                  autoFocus
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  defaultValue={String(required)}
-                                  onBlur={(e) => void handleSaveMinLevel(item.id, outlet.id, e.target.value)}
-                                  onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') { setBusyCell(null); } }}
-                                  style={{ width: 90, padding: 4, fontSize: 13 }}
-                                />
-                              ) : (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ fontWeight: 600, color: below ? '#b3402e' : '#126344' }}>{required}</span>
-                                  <button
-                                    type="button"
-                                    className="outline-btn"
-                                    onClick={() => setBusyCell(`min-${outlet.id}|${item.id}`)}
-                                    disabled={busyCell !== null}
-                                    aria-label={`Edit required level for ${item.name} at ${outlet.name}`}
-                                    style={{ padding: '2px 8px', fontSize: 12 }}
-                                  >
-                                    Set
-                                  </button>
-                                </div>
-                              )}
+                              <span style={{ fontWeight: 600, color: below ? '#b3402e' : '#126344' }}>{required}</span>
                             </td>
                             <td style={{ padding: 10 }}>
-                              {editingQty ? (
-                                <input
-                                  autoFocus
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  defaultValue={String(available)}
-                                  onBlur={(e) => void handleSaveCell(item.id, outlet.id, e.target.value)}
-                                  onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') { setBusyCell(null); } }}
-                                  style={{ width: 90, padding: 4, fontSize: 13 }}
-                                />
-                              ) : (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ fontWeight: 700, color: below ? '#b3402e' : '#126344' }}>{available}</span>
-                                  <button
-                                    type="button"
-                                    className="outline-btn"
-                                    onClick={() => setBusyCell(`${outlet.id}|${item.id}`)}
-                                    disabled={busyCell !== null}
-                                    aria-label={`Edit available stock for ${item.name} at ${outlet.name}`}
-                                    style={{ padding: '2px 8px', fontSize: 12 }}
-                                  >
-                                    Set
-                                  </button>
-                                </div>
-                              )}
+                              <span style={{ fontWeight: 700, color: below ? '#b3402e' : '#126344' }}>{available}</span>
                             </td>
                             <td style={{ padding: 10 }}>
                               {below ? (
