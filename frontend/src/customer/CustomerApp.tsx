@@ -126,7 +126,9 @@ export function CustomerApp() {
   const { user, logout, ready } = useAuth();
   const accountHome = user?.role === 'customer' ? '/dashboard' : '/';
   const isCartOrCheckout = location.pathname === '/cart' || location.pathname === '/checkout';
-  const isAccountPage = ['/dashboard', '/orders', '/loyalty', '/account'].includes(location.pathname);
+  const isAccountPage = user
+    ? ['/dashboard', '/orders', '/loyalty', '/account', '/menu'].includes(location.pathname)
+    : false;
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
   const [foodsState, setFoodsState] = useState<Food[]>(foods);
