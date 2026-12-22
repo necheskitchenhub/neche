@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PackageCheck, Search, X, Bike, ChefHat, CheckCircle2, ClipboardList, Truck } from 'lucide-react';
 import { ordersApi, formatOrderItems } from '../../lib/api';
+import { toWaNumber } from '../../lib/phone';
 import type { ApiOrder } from '../../lib/api';
 
 const STEPS = ['New', 'Preparing', 'Ready', 'Assigned', 'Picked up', 'Out for delivery', 'Delivered', 'Completed'];
@@ -177,7 +178,7 @@ export function TrackingPage({ onClose }: { onClose: () => void }) {
                   </ol>
                   {o.customer_phone && (
                     <a
-                      href={`https://wa.me/${o.customer_phone.replace(/[^0-9+]/g, '')}?text=${encodeURIComponent(`Hello Neche's Kitchen, I am checking on my order ${o.tracking_code || o.id}.`)}`}
+                      href={`https://wa.me/${toWaNumber(o.customer_phone)}?text=${encodeURIComponent(`Hello Neche's Kitchen, I am checking on my order ${o.tracking_code || o.id}.`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="wa-track-btn"

@@ -7,9 +7,11 @@ const formatDate = (value?: string) => {
   const d = new Date(`${value}T00:00:00`);
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
 };
+import { toWaNumber } from '../../lib/phone';
 const waLink = (phone: string, text: string) => {
-  const digits = phone.replace(/[^0-9+]/g, '');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  const number = toWaNumber(phone);
+  if (!number) return '';
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 };
 export function OrdersTable({ orders, onSelect }: OrdersTableProps) {
   return (

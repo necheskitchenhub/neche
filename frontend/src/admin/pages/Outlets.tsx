@@ -7,9 +7,11 @@ import { useAuth } from '../../lib/AuthContext';
 type OutletsProps = { setOutlet: (v: string) => void; flash: (msg: string) => void };
 type Outlet = { id?: string; name: string; address: string; phone: string; email: string; hours: string; status: string; archived_at?: string | null; delivery_fee?: number | null };
 const money = (n: number) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
+import { toWaNumber } from '../../lib/phone';
 const waLink = (phone: string, text: string) => {
-  const digits = phone.replace(/[^0-9+]/g, '');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  const number = toWaNumber(phone);
+  if (!number) return '';
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 };
 const toOutlet = (o: ApiOutlet): Outlet => ({
   id: o.id, name: o.name, address: o.address, phone: o.phone || '', email: o.email || '',
