@@ -193,7 +193,7 @@ export function InventoryPage({ flash }: InventoryProps) {
             </form>
           </section>
 
-          <section className="panel table-panel" style={{ marginTop: 20, background: '#EAF4EF', border: '1px solid #cfe0d6' }}>
+          <section className="panel table-panel" style={{ marginTop: 20 }}>
             <div className="panel-heading">
               <div><h3>Stock levels by outlet</h3><p>Current on-hand quantity vs required minimum per item at each outlet.</p></div>
             </div>
@@ -219,26 +219,30 @@ export function InventoryPage({ flash }: InventoryProps) {
                         const available = row ? Number(row.qty || 0) : 0;
                         const required = row ? Number(row.min_level || 0) : 0;
                         const below = required > 0 && available < required;
+                        const rowBg = below ? '#1b3a2c' : '#fff';
+                        const rowBorder = below ? '1px solid #cfe0d6' : '1px solid #f2f5f3';
+                        const warnColor = below ? '#ffd9c9' : '#b3402e';
+                        const normalColor = below ? '#eaf4ef' : '#126344';
                         return (
                           <tr
                             key={`${outlet.id}|${item.id}`}
                             style={{
-                              borderBottom: '1px solid #f2f5f3',
-                              background: below ? '#fdf3f2' : '#fff',
+                              borderBottom: rowBorder,
+                              background: rowBg,
                             }}
                           >
-                            <td style={{ padding: 10 }}><b>{outlet.name}</b></td>
-                            <td style={{ padding: 10 }}>{item.name}</td>
-                            <td style={{ padding: 10, color: '#6b7a72' }}>{item.unit}</td>
+                            <td style={{ padding: 10, color: below ? '#eaf4ef' : undefined }}><b>{outlet.name}</b></td>
+                            <td style={{ padding: 10, color: below ? '#eaf4ef' : undefined }}>{item.name}</td>
+                            <td style={{ padding: 10, color: below ? '#cfe0d6' : '#6b7a72' }}>{item.unit}</td>
                             <td style={{ padding: 10 }}>
-                              <span style={{ fontWeight: 600, color: below ? '#b3402e' : '#126344' }}>{required}</span>
+                              <span style={{ fontWeight: 600, color: below ? normalColor : (required > 0 && available < required ? warnColor : '#126344') }}>{required}</span>
                             </td>
                             <td style={{ padding: 10 }}>
-                              <span style={{ fontWeight: 700, color: below ? '#b3402e' : '#126344' }}>{available}</span>
+                              <span style={{ fontWeight: 700, color: below ? normalColor : (required > 0 && available < required ? warnColor : '#126344') }}>{available}</span>
                             </td>
                             <td style={{ padding: 10 }}>
                               {below ? (
-                                <span style={{ color: '#b3402e', fontWeight: 700, fontSize: 12 }}>⚠ Below required</span>
+                                <span style={{ color: '#ffd9c9', fontWeight: 700, fontSize: 12 }}>⚠ Below required</span>
                               ) : required === 0 ? (
                                 <span style={{ color: '#9aaa9f', fontSize: 12 }}>No minimum set</span>
                               ) : (
