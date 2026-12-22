@@ -521,6 +521,7 @@ export function AdminApp() {
 
   return (
     <div className={`app-shell role-${portal.key}`}>
+      {mobileNav && <div className="sidebar-backdrop" onClick={() => setMobileNav(false)} />}
       {sidebar}
       <main className="main-area">
         {topbar}

@@ -153,7 +153,7 @@ export function RecipesPage({ flash }: RecipesProps) {
       {loadError && <p className="form-notice">{loadError}</p>}
       {loading && <p style={{ color: '#9aaa9f' }}>Loading…</p>}
       {!loading && !loadError && (
-        <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20, alignItems: 'start' }}>
+        <div className="recipes-layout">
           <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
             <div className="panel-heading">
               <div><h3>Menu items</h3><p>Choose a dish to define its recipe.</p></div>
@@ -196,7 +196,7 @@ export function RecipesPage({ flash }: RecipesProps) {
                 <>
                   {ingredients.length === 0 && <p style={{ color: '#9aaa9f', padding: '0 20px 10px' }}>No ingredients yet. Add one below.</p>}
                   {ingredients.map((ing, index) => (
-                    <div key={index} style={{ display: 'grid', gridTemplateColumns: '1fr 120px 90px auto', gap: 8, alignItems: 'end', border: '1px solid #e4eae9', padding: 10, borderRadius: 8, background: '#fff' }}>
+                    <div key={index} className="ingredient-row">
                       <select
                         value={ing.inventoryItemId}
                         onChange={(e) => changeIngredient(index, 'inventoryItemId', e.target.value)}

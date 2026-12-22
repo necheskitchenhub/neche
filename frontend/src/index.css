@@ -5172,8 +5172,40 @@ body { min-width:320px; }
  .role-boss .main-area,.role-dispatch .main-area,.role-super-admin .main-area { margin-left:0 !important; }
  .role-boss .mobile-menu,.role-dispatch .mobile-menu,.role-super-admin .mobile-menu { display:inline-flex !important; }
 }
-.app-shell .nav-item,.app-shell .nav-item:visited,.app-shell .nav-item:hover,
-.app-shell .nav-item:focus,.app-shell .nav-item span { text-decoration:none !important; }
+.app-shell .sidebar-backdrop{
+  display: none;
+}
+@media(max-width:760px){
+  .app-shell .sidebar-backdrop{
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(8, 16, 12, 0.55);
+    backdrop-filter: blur(2px);
+  }
+}
+.app-shell .recipes-layout{
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.app-shell .ingredient-row{
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 80px auto;
+  gap: 8px;
+  align-items: end;
+  border: 1px solid #e4eae9;
+  padding: 10px;
+  border-radius: 8px;
+  background: #fff;
+}
+@media(max-width:760px){
+  .app-shell .recipes-layout{ grid-template-columns: 1fr; }
+  .app-shell .ingredient-row{ grid-template-columns: minmax(0,1fr) 90px auto; }
+  .app-shell .ingredient-row>span{ display:none; }
+}
 
 
 /* Boss business-overview selector: compact custom menu, not browser-default dropdown. */
