@@ -154,7 +154,7 @@ export function RecipesPage({ flash }: RecipesProps) {
       {loading && <p style={{ color: '#9aaa9f' }}>Loading…</p>}
       {!loading && !loadError && (
         <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20, alignItems: 'start' }}>
-          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column', background: '#EAF4EF', border: '1px solid #cfe0d6' }}>
+          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
             <div className="panel-heading">
               <div><h3>Menu items</h3><p>Choose a dish to define its recipe.</p></div>
             </div>
@@ -167,21 +167,22 @@ export function RecipesPage({ flash }: RecipesProps) {
                   className={selectedId === item.id ? 'chosen' : ''}
                   onClick={() => selectItem(item)}
                   style={{
-                    width: '100%', textAlign: 'left', padding: 10, border: '1px solid #dce5df',
-                    borderRadius: 8, background: selectedId === item.id ? '#eaf4ef' : '#fff', cursor: 'pointer', fontSize: 14,
-                  }}
-                >
+                    width: '100%', textAlign: 'left', padding: 10,
+                    border: selectedId === item.id ? '1px solid #cfe0d6' : '1px solid #dce5df',
+                    borderRadius: 8, cursor: 'pointer', fontSize: 14,
+                    background: selectedId === item.id ? '#1b3a2c' : '#fff',
+                  }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b>{item.name}</b>
-                    <span style={{ fontSize: 12, color: '#6b7a72' }}>{item.category}</span>
+                    <b style={{ color: selectedId === item.id ? '#eaf4ef' : undefined }}>{item.name}</b>
+                    <span style={{ fontSize: 12, color: selectedId === item.id ? '#cfe0d6' : '#6b7a72' }}>{item.category}</span>
                   </div>
-                  <small style={{ color: '#6b7a72' }}>{money(item.price)}</small>
+                  <small style={{ color: selectedId === item.id ? '#cfe0d6' : '#6b7a72' }}>{money(item.price)}</small>
                 </button>
               ))}
             </div>
           </section>
 
-          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column', background: '#EAF4EF', border: '1px solid #cfe0d6' }}>
+          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
             <div className="panel-heading">
               <div>
                 <h3>{selected ? `Recipe for "${selected.name}"` : 'Select a menu item'}</h3>
