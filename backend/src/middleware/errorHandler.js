@@ -8,7 +8,12 @@ export function notFoundHandler(req, res, next) {
 // Central error handler. ApiError carries its own status; known infrastructure
 // errors are mapped; everything else is a logged 500 (message hidden in prod).
 // eslint-disable-next-line no-unused-vars
-export function errorHandler(err, req, res, _next) {
+export function errorHandler(err, req, res, next) {
+  // If the response already started (client abort, timeout, streaming), we cannot
+  // send a new body; just close the connection.
+  if (res.headersSent) {
+    return next(err);
+  }
   if (err instanceof ApiError) {
     const body = { error: err.message };
     if (err.details !== undefined) body.details = err.details;

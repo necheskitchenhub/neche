@@ -70,7 +70,16 @@ export function OrdersPage() {
                     <span>{formatOrderItems(order.items)}</span>
                   </div>
                 </div>
-                <span className={`customer-order-status status-${String(order.status).toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span>
+                <div className="customer-order-card-actions">
+                  <span className={`customer-order-status status-${String(order.status).toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span>
+                  <button
+                    type="button"
+                    className="customer-order-track customer-order-track-mobile"
+                    onClick={() => navigate(`/tracking?code=${order.tracking_code || order.id}`)}
+                  >
+                    Track <ArrowRight size={14} />
+                  </button>
+                </div>
               </div>
 
               <div className="customer-order-card-details">

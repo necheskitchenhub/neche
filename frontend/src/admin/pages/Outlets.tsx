@@ -7,6 +7,10 @@ import { useAuth } from '../../lib/AuthContext';
 type OutletsProps = { setOutlet: (v: string) => void; flash: (msg: string) => void };
 type Outlet = { id?: string; name: string; address: string; phone: string; email: string; hours: string; status: string; archived_at?: string | null; delivery_fee?: number | null };
 const money = (n: number) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
+const waLink = (phone: string, text: string) => {
+  const digits = phone.replace(/[^0-9+]/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+};
 const toOutlet = (o: ApiOutlet): Outlet => ({
   id: o.id, name: o.name, address: o.address, phone: o.phone || '', email: o.email || '',
   hours: o.hours || '8:00 AM – 10:00 PM',
@@ -250,18 +254,28 @@ export function OutletsPage({ setOutlet, flash }: OutletsProps) {
             <div className="panel-heading" style={{ marginTop: 12 }}><div><h3>Recent orders</h3></div></div>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>ORDER</th><th>CUSTOMER</th><th>ITEMS</th><th>TOTAL</th><th>STATUS</th></tr></thead>
-                <tbody>
-                  {stats.recent_orders.map((o) => (
-                    <tr key={o.id}>
-                      <td><b>{o.tracking_code || o.id}</b></td>
-                      <td>{o.customer_name}</td>
-                      <td>{Array.isArray(o.items) ? (o.items as Record<string, unknown>[]).map((i) => `${i.qty ?? 1}× ${String(i.name ?? 'Item')}`).join(', ') : String(o.items || '')}</td>
-                      <td><b>{money(Number(o.total) || 0)}</b></td>
-                      <td><span className={'status ' + String(o.status).toLowerCase().replace(/ /g, '-')}>{o.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
+<thead><tr><th>ORDER</th><th>CUSTOMER</th><th>PHONE</th><th>WHATSAPP</th><th>ITEMS</th><th>TOTAL</th><th>STATUS</th></tr></thead>
+                  <tbody >
+                    {stats.recent_orders.map((o) => (
+                      <tr key={o.id}>
+                        <td><b>{o.tracking_code || o.id}</b></td>
+                        <td>{o.customer_name}</td>
+                        <td>{o.customer_phone || '—'}</td>
+                        <td>
+                          {o.customer_phone ? (
+                            <a href={waLink(o.customer_phone, `Hello Neche's Kitchen, I am checking on order ${o.tracking_code || o.id}.`)} target="_blank" rel="noopener noreferrer" className="wa-btn" title="Message on WhatsApp">
+                              Message
+                            </a>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td>{Array.isArray(o.items) ? (o.items as Record<string, unknown>[]).map((i) => `${i.qty ?? 1}× ${String(i.name ?? 'Item')}`).join(', ') : String(o.items || '')}</td>
+                        <td><b>{money(Number(o.total) || 0)}</b></td>
+                        <td><span className={'status ' + String(o.status).toLowerCase().replace(/ /g, '-')}>{o.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
               </table>
             </div>
             {stats.recent_orders.length === 0 && <p style={{ padding: '0 20px 18px', color: '#9aaa9f' }}>No orders for this outlet yet.</p>}

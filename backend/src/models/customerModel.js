@@ -15,6 +15,24 @@ function identityWhere({ phone = '', email = '', name = '' }) {
   return { clause: 'customer_name = $1', params: [name] };
 }
 
+const RETRYABLE = /ECONNRESET|EPIPE|ECONNREFUSED|08006|08003|57P01|57P02|connection.*reset|connection.*closed/i;
+
+// Retry a DB query a couple of times if the pooled connection was reset mid-flight.
+async function queryWithRetry(fn, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const retryable = RETRYABLE.test(String(err?.code || '')) || RETRYABLE.test(String(err?.message || ''));
+      if (!retryable || i === attempts - 1) throw err;
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 export const customerModel = {
   async findByUserId(userId) {
     const q = await pool.query('SELECT * FROM customers WHERE user_id=$1', [userId]);
@@ -71,14 +89,14 @@ export const customerModel = {
     return q.rows;
   },
   async ordersForUser(userId, limit = 100) {
-    const q = await pool.query(
+    const q = await queryWithRetry(() => pool.query(
       'SELECT * FROM orders WHERE customer_user_id=$1 OR customer_email IN (SELECT email FROM users WHERE id=$1) OR customer_phone IN (SELECT phone FROM users WHERE id=$1) ORDER BY created_at DESC LIMIT $2',
       [userId, limit]
-    );
+    ));
     return q.rows;
   },
   async statsForUser(userId) {
-    const q = await pool.query(
+    const q = await queryWithRetry(() => pool.query(
       `SELECT COUNT(*)::int AS total_orders,
               COUNT(*) FILTER (WHERE status <> 'Cancelled')::int AS active_orders,
               COALESCE(SUM(total) FILTER (WHERE status <> 'Cancelled'),0) AS total_spent,
@@ -86,7 +104,7 @@ export const customerModel = {
        FROM orders
        WHERE customer_user_id=$1 OR customer_email IN (SELECT email FROM users WHERE id=$1) OR customer_phone IN (SELECT phone FROM users WHERE id=$1)`,
       [userId]
-    );
+    ));
     return q.rows[0];
   },
   async orderStatsForCustomer(identity) {

@@ -221,6 +221,13 @@ body { min-width:320px; }
 .site-shell .customer-order-row small{color:#77736b;font-size:10px}
 .site-shell .customer-order-row>strong{font-size:12px}
 .site-shell .customer-order-status{padding:5px 9px;border-radius:20px;background:#f3eadc;color:#795729;font-size:9px;font-weight:800;text-transform:uppercase}
+.site-shell .customer-order-card-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.site-shell .customer-order-track-mobile{display:none}
+@media (max-width:600px){
+  .site-shell .customer-order-card-top{flex-wrap:wrap}
+  .site-shell .customer-order-status{display:none}
+  .site-shell .customer-order-track-mobile{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9px;background:#eaf4ef;color:#1b3a2c;font-size:11px;font-weight:800;border:1px solid #cfe0d6;cursor:pointer}
+}
 .site-shell .customer-order-status.status-completed,.site-shell .customer-order-status.status-delivered{background:#e7f1e7;color:#3d7049}
 .site-shell .customer-order-status.status-out-for-delivery,.site-shell .customer-order-status.status-assigned{background:#e7edf6;color:#41628b}
 .site-shell .customer-order-status.status-cancelled{background:#f9e5e1;color:#9a4635}
@@ -3495,8 +3502,8 @@ body { min-width:320px; }
   gap: 15px;
 }
 .app-shell .outlet-card{
-  background: #fff;
-  border: 1px solid var(--line);
+  background: #EAF4EF;
+  border: 1px solid #cfe0d6;
   border-radius: 12px;
   overflow: hidden;
 }
@@ -3523,14 +3530,16 @@ body { min-width:320px; }
 }
 .app-shell .outlet-card-copy{
   padding: 16px;
+  background: #EAF4EF;
 }
 .app-shell .outlet-card-copy h3{
   font: 800 16px Manrope;
   margin: 9px 0 4px;
+  color: #1b3a2c;
 }
 .app-shell .outlet-card-copy p{
   font-size: 10px;
-  color: #999;
+  color: #4a5f54;
   margin: 0;
 }
 .app-shell .outlet-metrics{
@@ -3544,11 +3553,12 @@ body { min-width:320px; }
 }
 .app-shell .outlet-metrics small{
   font-size: 9px;
-  color: #999;
+  color: #4a5f54;
 }
 .app-shell .outlet-metrics b{
   font: 800 16px Manrope;
   margin-top: 4px;
+  color: #1b3a2c;
 }
 .app-shell .report-bars{
   padding: 24px 5px;

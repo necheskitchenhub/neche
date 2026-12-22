@@ -163,7 +163,7 @@ export function InventoryPage({ flash }: InventoryProps) {
             </section>
           )}
 
-          <section className="panel" style={{ marginTop: 16 }}>
+          <section className="panel" style={{ marginTop: 16, background: '#EAF4EF', border: '1px solid #cfe0d6' }}>
             <div className="panel-heading">
               <div><h3>Receive stock</h3><p>Record a new stock delivery for an outlet.</p></div>
             </div>
@@ -193,7 +193,7 @@ export function InventoryPage({ flash }: InventoryProps) {
             </form>
           </section>
 
-          <section className="panel table-panel" style={{ marginTop: 20 }}>
+          <section className="panel table-panel" style={{ marginTop: 20, background: '#EAF4EF', border: '1px solid #cfe0d6' }}>
             <div className="panel-heading">
               <div><h3>Stock levels by outlet</h3><p>Current on-hand quantity vs required minimum per item at each outlet.</p></div>
             </div>

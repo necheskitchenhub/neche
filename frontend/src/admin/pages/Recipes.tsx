@@ -154,7 +154,7 @@ export function RecipesPage({ flash }: RecipesProps) {
       {loading && <p style={{ color: '#9aaa9f' }}>Loading…</p>}
       {!loading && !loadError && (
         <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20, alignItems: 'start' }}>
-          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
+          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column', background: '#EAF4EF', border: '1px solid #cfe0d6' }}>
             <div className="panel-heading">
               <div><h3>Menu items</h3><p>Choose a dish to define its recipe.</p></div>
             </div>
@@ -181,7 +181,7 @@ export function RecipesPage({ flash }: RecipesProps) {
             </div>
           </section>
 
-          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
+          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column', background: '#EAF4EF', border: '1px solid #cfe0d6' }}>
             <div className="panel-heading">
               <div>
                 <h3>{selected ? `Recipe for "${selected.name}"` : 'Select a menu item'}</h3>
