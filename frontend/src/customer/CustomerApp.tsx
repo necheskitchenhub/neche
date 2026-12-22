@@ -126,6 +126,7 @@ export function CustomerApp() {
   const { user, logout, ready } = useAuth();
   const accountHome = user?.role === 'customer' ? '/dashboard' : '/';
   const isCartOrCheckout = location.pathname === '/cart' || location.pathname === '/checkout';
+  const isAccountPage = ['/dashboard', '/orders', '/loyalty', '/account'].includes(location.pathname);
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
   const [foodsState, setFoodsState] = useState<Food[]>(foods);
@@ -769,36 +770,38 @@ export function CustomerApp() {
         </div>
       )}
 
-      <footer className="footer">
-        <div className="footer-top">
-          <a className="brand brand-light" href={accountHome} onClick={e => { e.preventDefault(); navigate(accountHome); }}>
-            <span className="brand-mark">
-              <img src="/logo.png" alt="Neche's Kitchen" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} />
-            </span>
-            <span>
-              neche's<span className="brand-second">kitchen</span>
-              <small>GOOD FOOD. GOOD MOOD.</small>
-            </span>
-          </a>
-          <p>
-            Good food has a way of
-            <br />
-            bringing everyone together.
-          </p>
-          <div className="socials">
-            <a href="#" aria-label="Instagram">
-              <span>📷</span>
+      {!isAccountPage && (
+        <footer className="footer">
+          <div className="footer-top">
+            <a className="brand brand-light" href={accountHome} onClick={e => { e.preventDefault(); navigate(accountHome); }}>
+              <span className="brand-mark">
+                <img src="/logo.png" alt="Neche's Kitchen" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} />
+              </span>
+              <span>
+                neche's<span className="brand-second">kitchen</span>
+                <small>GOOD FOOD. GOOD MOOD.</small>
+              </span>
             </a>
-            <a href="#" aria-label="Facebook">
-              <span>📘</span>
-            </a>
+            <p>
+              Good food has a way of
+              <br />
+              bringing everyone together.
+            </p>
+            <div className="socials">
+              <a href="#" aria-label="Instagram">
+                <span>📷</span>
+              </a>
+              <a href="#" aria-label="Facebook">
+                <span>📘</span>
+              </a>
+            </div>
           </div>
-        </div>
-        <div className="footer-bottom">
-          <span>© 2026 Neche's Kitchen. All rights reserved.</span>
-          <span>Made for good food lovers at UI.</span>
-        </div>
-      </footer>
+          <div className="footer-bottom">
+            <span>© 2026 Neche's Kitchen. All rights reserved.</span>
+            <span>Made for good food lovers at UI.</span>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }
