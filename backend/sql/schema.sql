@@ -114,6 +114,8 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS qr_expires_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qr_confirmed_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qr_confirmed_by UUID REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS last_whatsapp_message_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS prep_minutes INT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_ready_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS orders_date_idx ON orders(order_date,created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
 CREATE UNIQUE INDEX IF NOT EXISTS orders_tracking_idx ON orders(tracking_code);

@@ -51,8 +51,30 @@ export function validateOrderCreate(body = {}) {
 export function validateOrderStatus(body = {}) {
   if (!ORDER_STATUSES.includes(body.status)) return 'Invalid status';
   if (body.status === 'Completed') return 'Completed is applied automatically after delivery';
-  if (body.status === 'Cancelled' && !isNonEmptyString(body.reason) && !isNonEmptyString(body.note)) {
-    return 'A cancellation reason is required';
+  if (body.status === 'Cancelled') return 'Orders cannot be cancelled once placed';
+  if (body.prep_minutes !== undefined && body.prep_minutes !== null && body.prep_minutes !== '') {
+    const mins = Number(body.prep_minutes);
+    if (!Number.isFinite(mins) || !Number.isInteger(mins) || mins < 1 || mins > 240) {
+      return 'prep_minutes must be a whole number between 1 and 240';
+    }
+  }
+  return null;
+}
+export function validateOrderEta(body = {}) {
+  const hasPrep = body.prep_minutes !== undefined && body.prep_minutes !== null && body.prep_minutes !== '';
+  const hasAdd = body.add_minutes !== undefined && body.add_minutes !== null && body.add_minutes !== '';
+  if (!hasPrep && !hasAdd) return 'Provide prep_minutes or add_minutes';
+  if (hasPrep) {
+    const mins = Number(body.prep_minutes);
+    if (!Number.isFinite(mins) || !Number.isInteger(mins) || mins < 1 || mins > 240) {
+      return 'prep_minutes must be a whole number between 1 and 240';
+    }
+  }
+  if (hasAdd) {
+    const add = Number(body.add_minutes);
+    if (!Number.isFinite(add) || !Number.isInteger(add) || add < 1 || add > 120) {
+      return 'add_minutes must be a whole number between 1 and 120';
+    }
   }
   return null;
 }

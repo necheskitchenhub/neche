@@ -661,39 +661,73 @@ test('Phase 6 workflow: server pricing, enforced transitions, atomic rider claim
   assert.ok(list.data.some((o) => o.id === order.id));
 });
 
-test('Phase 6 cancellation: authorized roles only, reason required, terminal', async () => {
-  const tokenUserId = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).sub;
+test('orders cannot be cancelled once placed by any role', async () => {
   const setStatus = (id, token, body) => api(`/api/orders/${id}/status`, { method: 'PATCH', token, body });
-
   const order = await makeOrder();
-  assert.equal((await setStatus(order.id, tokens.chef, { status: 'Cancelled' })).status, 400, 'reason required');
-  assert.equal((await setStatus(order.id, tokens.dispatch, { status: 'Cancelled', reason: 'changed mind' })).status, 403, 'dispatch cannot cancel');
 
-  const cancelled = await setStatus(order.id, tokens.boss, { status: 'Cancelled', reason: 'Customer called to cancel' });
-  assert.equal(cancelled.status, 200, cancelled.text);
-  assert.equal(cancelled.data.status, 'Cancelled');
-  assert.equal(cancelled.data.cancelled_reason, 'Customer called to cancel');
-  assert.equal(cancelled.data.cancelled_by, tokenUserId(tokens.boss));
-  assert.ok(cancelled.data.cancelled_at);
-
-  assert.equal((await setStatus(order.id, tokens.chef, { status: 'Preparing' })).status, 409, 'cancelled cannot re-enter workflow');
-  assert.equal((await setStatus(order.id, tokens.boss, { status: 'Cancelled', reason: 'again' })).status, 409, 'cannot cancel twice');
+  for (const token of [tokens.chef, tokens.boss, tokens.superAdmin, tokens.dispatch]) {
+    const res = await setStatus(order.id, token, { status: 'Cancelled', reason: 'Attempted cancel' });
+    assert.equal(res.status, 400, `expected 400 for cancel attempt, got ${res.status}: ${res.text}`);
+    assert.match(res.data.error, /cannot be cancelled/i);
+  }
 
   const fetched = await api(`/api/orders/${order.id}`, { token: tokens.boss });
-  const cancelEvent = fetched.data.events.at(-1);
-  assert.equal(cancelEvent.status, 'Cancelled');
-  assert.equal(cancelEvent.previous_status, 'New');
-  assert.equal(cancelEvent.note, 'Customer called to cancel');
-  assert.equal(cancelEvent.actor_id, tokenUserId(tokens.boss));
+  assert.equal(fetched.data.status, 'New');
+});
 
-  // Boss may cancel an Assigned (pre-pickup) order; afterwards the rider cannot progress it.
-  const assigned = await makeOrder();
-  await setStatus(assigned.id, tokens.chef, { status: 'Preparing' });
-  await setStatus(assigned.id, tokens.chef, { status: 'Ready' });
-  await setStatus(assigned.id, tokens.dispatch, { status: 'Assigned' });
-  const bossCancelled = await setStatus(assigned.id, tokens.boss, { status: 'Cancelled', note: 'Customer unreachable' });
-  assert.equal(bossCancelled.status, 200, bossCancelled.text);
-  assert.equal((await setStatus(assigned.id, tokens.dispatch, { status: 'Picked up' })).status, 409);
+test('chef ETA: set on Preparing, update mid-prep, visible on tracking, blocked after Ready', async () => {
+  const order = await makeOrder();
+  const preparing = await api(`/api/orders/${order.id}/status`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { status: 'Preparing', prep_minutes: 25 },
+  });
+  assert.equal(preparing.status, 200, preparing.text);
+  assert.equal(preparing.data.prep_minutes, 25);
+  assert.ok(preparing.data.estimated_ready_at);
+
+  const tracked1 = await api(`/api/orders/track?code=${order.tracking_code}`);
+  assert.equal(tracked1.status, 200);
+  assert.equal(tracked1.data.orders[0].prep_minutes, 25);
+  const initialEta = new Date(tracked1.data.orders[0].estimated_ready_at).getTime();
+
+  const denied = await api(`/api/orders/${order.id}/eta`, {
+    method: 'PATCH',
+    token: tokens.dispatch,
+    body: { add_minutes: 10 },
+  });
+  assert.equal(denied.status, 403);
+
+  const invalid = await api(`/api/orders/${order.id}/eta`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { prep_minutes: 500 },
+  });
+  assert.equal(invalid.status, 400);
+
+  const extended = await api(`/api/orders/${order.id}/eta`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { add_minutes: 10 },
+  });
+  assert.equal(extended.status, 200, extended.text);
+  assert.ok(new Date(extended.data.estimated_ready_at).getTime() >= initialEta + 9 * 60000);
+
+  const reset = await api(`/api/orders/${order.id}/eta`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { prep_minutes: 15 },
+  });
+  assert.equal(reset.status, 200, reset.text);
+  assert.equal(reset.data.prep_minutes, 15);
+
+  await api(`/api/orders/${order.id}/status`, { method: 'PATCH', token: tokens.chef, body: { status: 'Ready' } });
+  const afterReady = await api(`/api/orders/${order.id}/eta`, {
+    method: 'PATCH',
+    token: tokens.chef,
+    body: { prep_minutes: 20 },
+  });
+  assert.equal(afterReady.status, 409);
 });
 
 test('discounts are staff-applied and server-clamped', async () => {
@@ -1426,7 +1460,7 @@ test('later statuses do not re-deduct and cancellation does not restore stock', 
     assert.equal(item.deducted, dedBefore.data.items.find((d) => d.inventory_item_id === item.inventory_item_id).deducted);
   }
 
-  // Cancelling a prepared order must not auto-restore inventory.
+  // Attempting to cancel a prepared order is rejected and must not restore inventory.
   const cancelOrder = await makeOrder();
   assert.equal((await api(`/api/orders/${cancelOrder.id}/status`, {
     method: 'PATCH', token: tokens.chef, body: { status: 'Preparing' },
@@ -1438,8 +1472,8 @@ test('later statuses do not re-deduct and cancellation does not restore stock', 
     token: tokens.chef,
     body: { status: 'Cancelled', note: 'Customer cancelled' },
   });
-  assert.equal(cancel.status, 200, cancel.text);
-  assert.equal(await stockQty(inventory.riceId), riceCancelled, 'no automatic restock on cancel');
+  assert.equal(cancel.status, 400, cancel.text);
+  assert.equal(await stockQty(inventory.riceId), riceCancelled, 'no automatic restock on cancel attempt');
   assert.equal(await movementCount(cancelOrder.id), movementsCancelled, 'no restock movement');
   const cancelledDed = await getDeduction(cancelOrder.id);
   assert.equal(cancelledDed.status, 200);

@@ -22,6 +22,8 @@ export type Order = {
   subtotal?: number;
   delivery_fee?: number;
   discount?: number;
+  prep_minutes?: number | null;
+  estimated_ready_at?: string | null;
 };
 
 export type MenuItem = {

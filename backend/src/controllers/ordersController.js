@@ -5,7 +5,7 @@ import { notificationModel } from '../models/notificationModel.js';
 import { audit } from '../middleware/authMiddleware.js';
 import { badRequest, conflict, forbidden, notFound, ApiError } from '../utils/errors.js';
 import { cleanString, parsePaging } from '../validators/primitives.js';
-import { validateOrderCreate, validateOrderStatus } from '../validators/requestValidators.js';
+import { validateOrderCreate, validateOrderStatus, validateOrderEta } from '../validators/requestValidators.js';
 import { newTrackingCode } from '../utils/authCrypto.js';
 import { priceOrderItems, promoDiscountFor, deliveryFeeFor, recordOrderCustomer } from '../services/orderService.js';
 import { notifyOrderStatusEmail } from '../services/emailService.js';
@@ -308,15 +308,7 @@ export async function setOrderStatus(req, res) {
 
   const patch = {};
   if (status === 'Cancelled') {
-    if (!Object.keys(CANCELLABLE_FROM).includes(role)) {
-      throw forbidden('Only the chef, boss or super admin can cancel an order');
-    }
-    if (!CANCELLABLE_FROM[role].includes(previousStatus)) {
-      throw conflict(`An order in ${previousStatus} status cannot be cancelled`);
-    }
-    patch.cancelled_by = req.user.sub;
-    patch.cancelled_at = true;
-    patch.cancelled_reason = note;
+    throw badRequest('Orders cannot be cancelled once placed');
   } else {
     if (!(TARGET_ROLES[status] || []).includes(role)) {
       // Boss normally cannot run kitchen statuses, but may override a stock
@@ -331,6 +323,11 @@ export async function setOrderStatus(req, res) {
     if (previousStatus !== expectedPrevious) {
       if (status === 'Assigned') throw conflict('Order has already been claimed or is not ready for dispatch');
       throw conflict(`Invalid transition from ${previousStatus} to ${status}; expected ${expectedPrevious} -> ${status}`);
+    }
+    if (status === 'Preparing' && req.body.prep_minutes !== undefined && req.body.prep_minutes !== null && req.body.prep_minutes !== '') {
+      const prepMinutes = Number(req.body.prep_minutes);
+      patch.prep_minutes = prepMinutes;
+      patch.estimated_ready_at = new Date(Date.now() + prepMinutes * 60 * 1000);
     }
     if (status === 'Assigned') {
       patch.rider_id = req.user.sub;
@@ -418,5 +415,50 @@ export async function setOrderStatus(req, res) {
   await audit(req, status === 'Cancelled' ? 'order.cancel' : 'order.status', 'order', req.params.id);
   notifyOrderStatusEmail(updated);
   void sendOrderStatusUpdate(updated);
+  return res.json(publicOrder(updated));
+}
+
+export async function updateOrderEta(req, res) {
+  const error = validateOrderEta(req.body || {});
+  if (error) throw badRequest(error);
+  const role = req.user.role;
+  if (role !== 'chef' && role !== 'super-admin') {
+    throw forbidden('Only a chef or super-admin can update preparation time');
+  }
+  const order = await orderModel.findById(req.params.id);
+  if (!order) throw notFound('Order not found');
+  if (role === 'chef' && order.outlet_name !== req.user.outlet_name) {
+    throw forbidden('This order belongs to another outlet');
+  }
+  if (order.status !== 'Preparing') {
+    throw conflict('Estimated ready time can only be updated while the order is Preparing');
+  }
+
+  let estimatedReadyAt;
+  let prepMinutes;
+  const now = Date.now();
+  if (req.body.add_minutes !== undefined && req.body.add_minutes !== null && req.body.add_minutes !== '') {
+    const addMinutes = Number(req.body.add_minutes);
+    const currentEta = order.estimated_ready_at ? new Date(order.estimated_ready_at).getTime() : now;
+    const baseMs = Number.isFinite(currentEta) && currentEta > now ? currentEta : now;
+    estimatedReadyAt = new Date(baseMs + addMinutes * 60 * 1000);
+    prepMinutes = Math.min(240, Math.max(1, Math.round((estimatedReadyAt.getTime() - now) / 60000)));
+  } else {
+    prepMinutes = Number(req.body.prep_minutes);
+    estimatedReadyAt = new Date(now + prepMinutes * 60 * 1000);
+  }
+
+  const note = cleanString(req.body.note || '', 300) || `Estimated ready time updated (${prepMinutes} min)`;
+  const updated = await orderModel.updateEta({
+    orderId: order.id,
+    prepMinutes,
+    estimatedReadyAt,
+    actorRole: role,
+    actorId: req.user.sub || null,
+    actorName: req.user.name || '',
+    note,
+  });
+  if (!updated) throw conflict('Order is no longer in Preparing status');
+  await audit(req, 'order.eta_update', 'order', order.id);
   return res.json(publicOrder(updated));
 }

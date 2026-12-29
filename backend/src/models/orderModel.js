@@ -1,6 +1,6 @@
 import { pool } from '../config/db.js';
 
-const VALUE_PATCH_COLUMNS = new Set(['rider_id', 'rider_name', 'cancelled_by', 'cancelled_reason']);
+const VALUE_PATCH_COLUMNS = new Set(['rider_id', 'rider_name', 'cancelled_by', 'cancelled_reason', 'prep_minutes', 'estimated_ready_at']);
 const TIMESTAMP_PATCH_COLUMNS = new Set(['claimed_at', 'picked_up_at', 'delivered_at', 'completed_at', 'cancelled_at']);
 
 export const orderModel = {
@@ -158,6 +158,36 @@ export const orderModel = {
       }
       await client.query('COMMIT');
       return current;
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  async updateEta({ orderId, prepMinutes, estimatedReadyAt, actorRole, actorId = null, actorName = '', note = '' }) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const upd = await client.query(
+        `UPDATE orders
+         SET prep_minutes=$2, estimated_ready_at=$3, updated_at=NOW()
+         WHERE id=$1 AND status='Preparing'
+         RETURNING *`,
+        [orderId, prepMinutes, estimatedReadyAt]
+      );
+      if (!upd.rowCount) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      await client.query(
+        `INSERT INTO order_events(order_id,previous_status,status,actor_role,actor_id,actor_name,note,created_at)
+         VALUES($1,'Preparing','Preparing',$2,$3,$4,$5,clock_timestamp())`,
+        [orderId, actorRole || '', actorId, actorName || '', note || `Estimated ready time updated (${prepMinutes} min)`]
+      );
+      await client.query('COMMIT');
+      return upd.rows[0];
     } catch (err) {
       try { await client.query('ROLLBACK'); } catch {}
       throw err;

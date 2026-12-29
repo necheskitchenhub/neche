@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { listOrders, trackOrder, getOrder, listOrderActivity, getRiderStats, createOrder, setOrderStatus, confirmOrderQr } from '../controllers/ordersController.js';
+import { listOrders, trackOrder, getOrder, listOrderActivity, getRiderStats, createOrder, setOrderStatus, updateOrderEta, confirmOrderQr } from '../controllers/ordersController.js';
 import { requireAuth, requireRole, optionalAuth } from '../middleware/authMiddleware.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 
@@ -16,4 +16,5 @@ r.get('/:id', requireAuth, STAFF, asyncHandler(getOrder));
 r.post('/', optionalAuth, rateLimit({ windowMs: 60000, max: 30, key: 'orders' }), asyncHandler(createOrder));
 r.post('/:id/confirm-qr', requireAuth, requireRole('chef', 'dispatch'), asyncHandler(confirmOrderQr));
 r.patch('/:id/status', requireAuth, STAFF, asyncHandler(setOrderStatus));
+r.patch('/:id/eta', requireAuth, requireRole('chef', 'super-admin'), asyncHandler(updateOrderEta));
 export default r;

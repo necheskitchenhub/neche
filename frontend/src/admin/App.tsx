@@ -264,25 +264,42 @@ export function AdminApp() {
     }
   };
 
-  const changeStatus = (id: string, status: string) => {
-    const previousStatus = orders.find(o => o.id === id)?.status;
-    setOrders(old => old.map(o => (o.id === id ? { ...o, status } : o)));
-    flash(id + ' moved to ' + status + '.');
+  const changeStatus = (id: string, status: string, prepMinutes?: number) => {
+    const previousOrder = orders.find(o => o.id === id);
+    const optimisticEta = status === 'Preparing' && typeof prepMinutes === 'number'
+      ? new Date(Date.now() + prepMinutes * 60000).toISOString()
+      : previousOrder?.estimated_ready_at;
+    setOrders(old => old.map(o => (o.id === id ? { ...o, status, ...(typeof prepMinutes === 'number' ? { prep_minutes: prepMinutes, estimated_ready_at: optimisticEta } : {}) } : o)));
+    flash(status === 'Preparing' && typeof prepMinutes === 'number'
+      ? `Order started — estimated ready in ${prepMinutes} min.`
+      : `${id} moved to ${status}.`);
     if (isUuid(id)) {
-      ordersApi.setStatus(id, status)
+      ordersApi.setStatus(id, status, undefined, prepMinutes)
         .then((updated) => {
-          if (updated?.status && updated.status !== status) {
-            setOrders(old => old.map(o => (o.id === id ? { ...o, status: updated.status } : o)));
-          }
+          setOrders(old => old.map(o => (o.id === id ? {
+            ...o,
+            status: updated?.status || o.status,
+            prep_minutes: updated?.prep_minutes ?? o.prep_minutes,
+            estimated_ready_at: updated?.estimated_ready_at ?? o.estimated_ready_at,
+          } : o)));
         })
         .catch((err) => {
-          if (previousStatus) {
-            setOrders(old => old.map(o => (o.id === id ? { ...o, status: previousStatus } : o)));
+          if (previousOrder) {
+            setOrders(old => old.map(o => (o.id === id ? previousOrder : o)));
           }
           flash('Server rejected the status change: ' + (err instanceof Error ? err.message : 'network error'));
         });
     }
   };
+
+  const updateOrderEta = useCallback(async (id: string, body: { prep_minutes?: number; add_minutes?: number }) => {
+    const updated = await ordersApi.updateEta(id, body);
+    setOrders((old) => old.map((o) => (o.id === id ? {
+      ...o,
+      prep_minutes: updated.prep_minutes ?? o.prep_minutes,
+      estimated_ready_at: updated.estimated_ready_at ?? o.estimated_ready_at,
+    } : o)));
+  }, []);
 
   const recordQrConfirmation = useCallback((id: string, status: string) => {
     setOrders((old) => old.map((order) => order.id === id ? { ...order, status } : order));
@@ -530,7 +547,7 @@ export function AdminApp() {
               key={item.page}
               path={`${portal.key}${item.path ? `/${item.path}` : ''}`}
               element={item.page === 'dashboard'
-                ? <portal.overview flash={flash} orders={orders} changeStatus={changeStatus} onOrderConfirmed={recordQrConfirmation} />
+                ? <portal.overview flash={flash} orders={orders} changeStatus={changeStatus} updateOrderEta={updateOrderEta} onOrderConfirmed={recordQrConfirmation} />
                 : routePages[item.page] ?? <Navigate to={portalBase} replace />}
             />
           ))}

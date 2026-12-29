@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PackageCheck, Search, X, Bike, ChefHat, CheckCircle2, ClipboardList, Truck } from 'lucide-react';
+import { PackageCheck, Search, X, Bike, ChefHat, CheckCircle2, ClipboardList, Truck, Clock3 } from 'lucide-react';
 import { ordersApi, formatOrderItems } from '../../lib/api';
 import { toWaNumber } from '../../lib/phone';
 import type { ApiOrder } from '../../lib/api';
@@ -42,8 +42,10 @@ export function TrackingPage({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('');
   const [results, setResults] = useState<ApiOrder[]>([]);
   const [searched, setSearched] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const autoTrackedCode = useRef('');
   const trackingInFlight = useRef(false);
+  const lastQueryRef = useRef<{ method: 'code' | 'phone'; value: string } | null>(null);
 
   const track = useCallback(async (selectedMethod: 'code' | 'phone', value: string) => {
     setError('');
@@ -62,6 +64,7 @@ export function TrackingPage({ onClose }: { onClose: () => void }) {
       );
       setResults(res.orders);
       setSearched(true);
+      lastQueryRef.current = { method: selectedMethod, value };
       if (!res.orders.length) setError('We couldn\'t find an order with those details. Please check and try again.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not reach the kitchen. Please try again.');
@@ -88,6 +91,22 @@ export function TrackingPage({ onClose }: { onClose: () => void }) {
       void track('code', code);
     }
   }, [searchParams, track]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const refresh = window.setInterval(() => {
+      if (document.hidden || !lastQueryRef.current) return;
+      const { method: m, value } = lastQueryRef.current;
+      ordersApi.track(m === 'code' ? value : undefined, m === 'phone' ? value : undefined)
+        .then((res) => { if (res.orders.length) setResults(res.orders); })
+        .catch(() => { /* keep last known state on transient failure */ });
+    }, 20000);
+    return () => window.clearInterval(refresh);
+  }, []);
 
   return (
     <div className="tracking-overlay">
@@ -164,6 +183,40 @@ export function TrackingPage({ onClose }: { onClose: () => void }) {
                 <div className="tracking-cancelled">This order was cancelled. Please contact the outlet if you need help.</div>
               ) : (
                 <>
+                  {o.status === 'Preparing' && o.estimated_ready_at && (() => {
+                    const target = new Date(o.estimated_ready_at);
+                    if (Number.isNaN(target.getTime())) return null;
+                    const minsLeft = Math.ceil((target.getTime() - nowMs) / 60000);
+                    const clock = target.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' });
+                    const prefix = o.fulfilment === 'Delivery' ? 'Ready for dispatch' : 'Estimated ready';
+                    return (
+                      <div
+                        role="status"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          margin: '12px 0',
+                          padding: '12px 14px',
+                          borderRadius: 12,
+                          background: '#f0f7f3',
+                          border: '1px solid #cfe0d6',
+                          color: '#174c35',
+                          fontSize: 13,
+                        }}
+                      >
+                        <Clock3 size={18} style={{ flexShrink: 0 }} />
+                        <div>
+                          <strong style={{ display: 'block', fontSize: 13 }}>
+                            {minsLeft > 0 ? `${prefix} in ~${minsLeft} min${minsLeft === 1 ? '' : 's'}` : 'Finishing up — almost ready'}
+                          </strong>
+                          <span style={{ fontSize: 12, color: '#4a5f54' }}>
+                            Target time: around {clock}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <ol className={`tracking-steps${o.fulfilment !== 'Delivery' ? ' pickup' : ''}`}>
                     {steps.map((s, i) => {
                       const done = i <= idx;

@@ -124,6 +124,7 @@ export type ApiOrder = {
   status: string; channel: string; outlet_name: string; outlet_id?: string | null;
   rider_id?: string | null; rider_name?: string;
   payment_status?: string; tracking_code?: string; order_date?: string; created_at?: string;
+  prep_minutes?: number | null; estimated_ready_at?: string | null;
   qr_code?: string; qr_expires_at?: string; qr_confirmed_at?: string;
 };
 export type OrderEvent = { id: string; status: string; previous_status?: string | null; actor_name?: string | null; actor_role?: string | null; note?: string | null; created_at: string };
@@ -199,6 +200,8 @@ export function mapApiOrder(o: ApiOrder) {
     subtotal: Number(o.subtotal) || 0,
     delivery_fee: Number(o.delivery_fee) || 0,
     discount: Number(o.discount) || 0,
+    prep_minutes: o.prep_minutes ?? null,
+    estimated_ready_at: o.estimated_ready_at ?? null,
   };
 }
 export function resolveImageUrl(url?: string): string {
@@ -294,7 +297,14 @@ export const ordersApi = {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
     return get<{ summary: Record<string, unknown>; history: ApiOrder[] }>(`/orders/rider/me/stats${qs ? `?${qs}` : ''}`);
   },
-  setStatus: (id: string, status: string, note?: string) => patch<ApiOrder>(`/orders/${id}/status`, note ? { status, note } : { status }),
+  setStatus: (id: string, status: string, note?: string, prepMinutes?: number) => {
+    const body: Record<string, unknown> = { status };
+    if (note) body.note = note;
+    if (typeof prepMinutes === 'number' && Number.isFinite(prepMinutes)) body.prep_minutes = prepMinutes;
+    return patch<ApiOrder>(`/orders/${id}/status`, body);
+  },
+  updateEta: (id: string, body: { prep_minutes?: number; add_minutes?: number; note?: string }) =>
+    patch<ApiOrder>(`/orders/${id}/eta`, body),
   confirmQr: (id: string, qrPayload: string) => post<{ confirmed: boolean; order: ApiOrder }>(`/orders/${id}/confirm-qr`, { qr_payload: qrPayload }),
   track: (code?: string, phone?: string) => {
     const qs = new URLSearchParams();

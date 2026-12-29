@@ -11,6 +11,7 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   const [otpCode, setOtpCode] = useState('');
   const [otpSentTo, setOtpSentTo] = useState('');
@@ -94,6 +95,10 @@ export function RegisterPage() {
     e.preventDefault();
     if (!phoneVerified) {
       setError('Please verify your WhatsApp phone number before creating your account.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
     setError('');
@@ -233,6 +238,16 @@ export function RegisterPage() {
               <input required minLength={8} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password" />
             </div>
           </label>
+          <label>
+            <span>Confirm password</span>
+            <div>
+              <Lock size={16} />
+              <input required minLength={8} type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Re-enter your password" autoComplete="new-password" />
+            </div>
+          </label>
+          {confirmPassword && password !== confirmPassword && (
+            <p role="alert" style={{ color: '#f0a35e', fontSize: 12, margin: 0 }}>Passwords do not match.</p>
+          )}
           {error && <p role="alert" style={{ color: '#f0a35e', margin: 0 }}>{error}</p>}
           <button className="primary-btn" type="submit" disabled={submitting || !phoneVerified}>
             {submitting ? 'Creating…' : 'Create account'} <ArrowRight size={16} />
