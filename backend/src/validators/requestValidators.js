@@ -8,9 +8,25 @@ export function validateLogin(body = {}) {
   if (!isNonEmptyString(body.email) || !isNonEmptyString(body.password)) return 'email and password are required';
   return null;
 }
+export function validateOtpSend(body = {}) {
+  if (!isNonEmptyString(body.phone)) return 'A valid WhatsApp phone number is required';
+  return null;
+}
+export function validateOtpVerify(body = {}) {
+  if (!isNonEmptyString(body.phone) || !isNonEmptyString(body.code)) {
+    return 'phone and verification code are required';
+  }
+  return null;
+}
 export function validateRegister(body = {}) {
   if (!isNonEmptyString(body.name) || !isEmail(body.email) || !needPassword(body.password)) {
     return 'name, a valid email and a password of at least 8 characters are required';
+  }
+  if (!isNonEmptyString(body.phone)) {
+    return 'A verified WhatsApp phone number is required';
+  }
+  if (!isNonEmptyString(body.otp_verification_token) && !isNonEmptyString(body.verification_token)) {
+    return 'Please verify your WhatsApp phone number before creating an account';
   }
   return null;
 }

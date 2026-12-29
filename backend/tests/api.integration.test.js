@@ -50,6 +50,9 @@ const pool = new (db.adapters.createPg().Pool)();
 globalThis.__NECHE_TEST_POOL = pool;
 
 const { hashPassword } = await import('../src/utils/authCrypto.js');
+const { normalizeWhatsAppPhone } = await import('../src/utils/phone.js');
+const { hashOtpCode, hashVerificationToken } = await import('../src/services/otpService.js');
+const { config } = await import('../src/config/index.js');
 const app = (await import('../src/app.js')).default;
 
 let server;
@@ -279,16 +282,36 @@ test('health, docs and public menu/outlets/settings respond', async () => {
   assert.match(missing.data.error, /not found/i);
 });
 
+async function seedVerifiedOtp(rawPhone, purpose = 'register') {
+  const phone = normalizeWhatsAppPhone(rawPhone);
+  const rawToken = `tok-${crypto.randomBytes(16).toString('base64url')}`;
+  await pool.query(
+    `INSERT INTO phone_otps (phone, code_hash, purpose, expires_at, verified_at, verification_token_hash, verification_expires_at)
+     VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes', NOW(), $4, NOW() + INTERVAL '15 minutes')`,
+    [phone, hashOtpCode(phone, purpose, '123456'), purpose, hashVerificationToken(rawToken)]
+  );
+  return { phone, token: rawToken };
+}
+
 test('auth: bad login rejected, register + /me work, duplicate register conflicts', async () => {
   const bad = await api('/api/auth/login', { method: 'POST', body: { email: 'boss@necheskitchen.local', password: 'wrong-password' } });
   assert.equal(bad.status, 401);
 
-  const reg = await api('/api/auth/register', {
+  const unverified = await api('/api/auth/register', {
     method: 'POST',
     body: { name: 'Funke Ade', email: 'funke@example.com', password: 'Password123!', phone: '08099998888' },
   });
+  assert.equal(unverified.status, 400);
+
+  const otp = await seedVerifiedOtp('08099998888');
+  const reg = await api('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Funke Ade', email: 'funke@example.com', password: 'Password123!', phone: '08099998888', otp_verification_token: otp.token },
+  });
   assert.equal(reg.status, 201, reg.text);
   assert.equal(reg.data.user.role, 'customer');
+  assert.equal(reg.data.user.phone, '+2348099998888');
+  assert.equal(reg.data.user.phone_verified, true);
 
   const me = await api('/api/auth/me', { token: reg.data.token });
   assert.equal(me.status, 200);
@@ -297,7 +320,7 @@ test('auth: bad login rejected, register + /me work, duplicate register conflict
   const profile = await api('/api/customers/me', { token: reg.data.token });
   assert.equal(profile.status, 200, profile.text);
   assert.equal(profile.data.customer.email, 'funke@example.com');
-  assert.equal(profile.data.customer.phone, '08099998888');
+  assert.equal(profile.data.customer.phone, '+2348099998888');
 
   const customerOrder = await api('/api/orders', {
     method: 'POST',
@@ -320,11 +343,90 @@ test('auth: bad login rejected, register + /me work, duplicate register conflict
   assert.equal(withOrder.data.customer.orders_count, 1);
   assert.match(withOrder.data.orders[0].qr_code, /^data:image\/png;base64,/);
 
+  const dupOtp = await seedVerifiedOtp('08077776666');
   const dup = await api('/api/auth/register', {
     method: 'POST',
-    body: { name: 'Funke Again', email: 'funke@example.com', password: 'Password123!' },
+    body: { name: 'Funke Again', email: 'funke@example.com', password: 'Password123!', phone: '08077776666', otp_verification_token: dupOtp.token },
   });
   assert.equal(dup.status, 409);
+
+  const dupPhone = await api('/api/auth/otp/send', {
+    method: 'POST',
+    body: { phone: '08099998888' },
+  });
+  assert.equal(dupPhone.status, 409);
+});
+
+test('auth: WhatsApp OTP send, wrong code limit, verify, cooldown, and single-use token', async () => {
+  const origWa = { ...config.whatsapp };
+  const origFetch = globalThis.fetch;
+  let sentCode = '';
+  let sentTo = '';
+  config.whatsapp.phoneNumberId = '123456';
+  config.whatsapp.accessToken = 'test-wa-token';
+  config.whatsapp.otpTemplateName = '';
+  config.whatsapp.otpCooldownSeconds = 60;
+  config.whatsapp.otpLogOnly = false;
+  globalThis.fetch = async (url, opts) => {
+    if (!String(url).includes('graph.facebook.com')) return origFetch(url, opts);
+    const body = JSON.parse(opts.body);
+    sentTo = body.to;
+    const match = String(body.text?.body || '').match(/(\d{6})/);
+    sentCode = match ? match[1] : '';
+    return { ok: true, json: async () => ({ messages: [{ id: 'wamid.test' }] }) };
+  };
+  try {
+    const sendRes = await api('/api/auth/otp/send', { method: 'POST', body: { phone: '08055551234' } });
+    assert.equal(sendRes.status, 200, sendRes.text);
+    assert.equal(sendRes.data.phone, '+2348055551234');
+    assert.equal(sentTo, '2348055551234');
+    assert.match(sentCode, /^\d{6}$/);
+
+    const cooldownRes = await api('/api/auth/otp/send', { method: 'POST', body: { phone: '08055551234' } });
+    assert.equal(cooldownRes.status, 429, cooldownRes.text);
+
+    const wrong = await api('/api/auth/otp/verify', {
+      method: 'POST',
+      body: { phone: '08055551234', code: sentCode === '000000' ? '111111' : '000000' },
+    });
+    assert.equal(wrong.status, 400, wrong.text);
+
+    const verified = await api('/api/auth/otp/verify', {
+      method: 'POST',
+      body: { phone: '08055551234', code: sentCode },
+    });
+    assert.equal(verified.status, 200, verified.text);
+    assert.equal(verified.data.verified, true);
+    assert.ok(verified.data.verification_token);
+
+    const reg = await api('/api/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'WA Verified',
+        email: 'wa-verified@example.com',
+        password: 'Password123!',
+        phone: '08055551234',
+        otp_verification_token: verified.data.verification_token,
+      },
+    });
+    assert.equal(reg.status, 201, reg.text);
+    assert.equal(reg.data.user.phone_verified, true);
+
+    const reuse = await api('/api/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'WA Reuse',
+        email: 'wa-reuse@example.com',
+        password: 'Password123!',
+        phone: '08055551234',
+        otp_verification_token: verified.data.verification_token,
+      },
+    });
+    assert.equal(reuse.status, 409, reuse.text);
+  } finally {
+    Object.assign(config.whatsapp, origWa);
+    globalThis.fetch = origFetch;
+  }
 });
 
 test('boss can assign a chef to one outlet and the chef is isolated to it', async () => {
@@ -989,9 +1091,10 @@ test('manual payment refund: paid can refund, pending cannot', async () => {
 
 test('password reset: token hash flow resets password once', async () => {
   const email = 'resetme@example.com';
+  const otp = await seedVerifiedOtp('08012121212');
   const reg = await api('/api/auth/register', {
     method: 'POST',
-    body: { name: 'Reset Me', email, password: 'Password123!', phone: '08012121212' },
+    body: { name: 'Reset Me', email, password: 'Password123!', phone: '08012121212', otp_verification_token: otp.token },
   });
   assert.equal(reg.status, 201, reg.text);
 
@@ -1046,9 +1149,10 @@ test('audit logs are super-admin only and list recorded actions', async () => {
 
 test('deactivated accounts lose access immediately despite a valid JWT', async () => {
   const email = 'deactivate-me@example.com';
+  const otp = await seedVerifiedOtp('08012129999');
   const reg = await api('/api/auth/register', {
     method: 'POST',
-    body: { name: 'To Deactivate', email, password: 'Password123!', phone: '08012129999' },
+    body: { name: 'To Deactivate', email, password: 'Password123!', phone: '08012129999', otp_verification_token: otp.token },
   });
   assert.equal(reg.status, 201, reg.text);
   const token = reg.data.token;

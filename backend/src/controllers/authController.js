@@ -4,7 +4,8 @@ import { hashPassword, verifyPassword, signToken } from '../utils/authCrypto.js'
 import { audit } from '../middleware/authMiddleware.js';
 import { badRequest, unauthorized, notFound, conflict } from '../utils/errors.js';
 import { cleanString, VALID_ROLES } from '../validators/primitives.js';
-import { validateLogin, validateRegister, validateStaffCreate } from '../validators/requestValidators.js';
+import { validateLogin, validateOtpSend, validateOtpVerify, validateRegister, validateStaffCreate } from '../validators/requestValidators.js';
+import { requestPhoneOtp, verifyPhoneOtp, consumePhoneVerification, requireNormalizedPhone } from '../services/otpService.js';
 import { sendEmail, notifyPasswordResetEmail, notifyStaffInviteEmail } from '../services/emailService.js';
 import { notificationModel } from '../models/notificationModel.js';
 import { customerModel } from '../models/customerModel.js';
@@ -26,18 +27,50 @@ export async function login(req, res) {
   return res.json({ token: issueToken(user), user: publicUser(user) });
 }
 
+export async function sendOtp(req, res) {
+  const error = validateOtpSend(req.body || {});
+  if (error) throw badRequest(error);
+  const purpose = cleanString(req.body?.purpose || 'register', 30) || 'register';
+  if (purpose !== 'register') throw badRequest('Unsupported OTP purpose');
+  const normalizedPhone = requireNormalizedPhone(req.body.phone);
+  const existingPhone = await userModel.findByPhone(normalizedPhone);
+  if (existingPhone) throw conflict('An account with this phone number already exists');
+  const result = await requestPhoneOtp({ phone: normalizedPhone, purpose });
+  return res.json(result);
+}
+
+export async function verifyOtp(req, res) {
+  const error = validateOtpVerify(req.body || {});
+  if (error) throw badRequest(error);
+  const purpose = cleanString(req.body?.purpose || 'register', 30) || 'register';
+  if (purpose !== 'register') throw badRequest('Unsupported OTP purpose');
+  const result = await verifyPhoneOtp({
+    phone: req.body.phone,
+    code: req.body.code,
+    purpose,
+  });
+  return res.json(result);
+}
+
 export async function register(req, res) {
   const error = validateRegister(req.body || {});
   if (error) throw badRequest(error);
   const { name, email, password, phone = '' } = req.body;
-  const existing = await userModel.findByEmail(email.trim().toLowerCase());
+  const otpToken = cleanString(req.body.otp_verification_token || req.body.verification_token || '', 200);
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedPhone = requireNormalizedPhone(phone);
+  const existing = await userModel.findByEmail(normalizedEmail);
   if (existing) throw conflict('An account with this email already exists');
+  const existingPhone = await userModel.findByPhone(normalizedPhone);
+  if (existingPhone) throw conflict('An account with this phone number already exists');
+  await consumePhoneVerification({ phone: normalizedPhone, token: otpToken, purpose: 'register' });
   const user = await userModel.create({
     name: cleanString(name, 120),
-    email: email.trim().toLowerCase(),
+    email: normalizedEmail,
     passwordHash: hashPassword(password),
     role: 'customer',
-    phone: cleanString(phone, 30),
+    phone: normalizedPhone,
+    phoneVerifiedAt: new Date(),
   });
   await customerModel.ensureForUser({ userId: user.id, name: user.name, email: user.email, phone: user.phone || '' });
   await sendEmail({ to: user.email, template: 'welcome', data: { customerName: user.name } });

@@ -169,7 +169,7 @@ const portals: Record<string, PortalConfig> = {
 export function AdminApp() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, ready, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [orders, setOrders] = useState(initialOrders);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
@@ -358,16 +358,6 @@ export function AdminApp() {
     ? `Manage ${currentPage.label.toLowerCase()} for your ${portal?.name.toLowerCase()} workspace.`
     : portal?.description ?? 'Open the workspace assigned to your role.';
 
-  if (!ready) {
-    return (
-      <div className="app-shell">
-        <main className="main-area" style={{ minHeight: '100vh', padding: '48px 6%' }}>
-          <span className="eyebrow">NECHE'S KITCHEN</span>
-          <p>Opening your workspace…</p>
-        </main>
-      </div>
-    );
-  }
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === 'customer') return <Navigate to="/dashboard" replace />;
   if (portal && user.role !== 'super-admin' && portal.key !== user.role) {

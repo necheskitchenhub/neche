@@ -9,7 +9,11 @@ process.env.PAYMENT_PROVIDER = 'paystack';
 const { hashPassword, verifyPassword, signToken, verifyToken, newTrackingCode, isUuid } = await import('../src/utils/authCrypto.js');
 const { validateImageFile, MAX_IMAGE_BYTES } = await import('../src/middleware/upload.js');
 const { verifyPaystackSignature, paymentConfig, initializePaystack } = await import('../src/services/paymentService.js');
-const { validateLogin, validateOrderCreate, validateOrderStatus, validateFeedbackCreate } = await import('../src/validators/requestValidators.js');
+const { validateLogin, validateOrderCreate, validateOrderStatus, validateFeedbackCreate, validateOtpSend, validateOtpVerify, validateRegister } = await import('../src/validators/requestValidators.js');
+const { normalizeWhatsAppPhone, isValidE164Phone } = await import('../src/utils/phone.js');
+const { hashOtpCode, verifyOtpHash, generateOtpCode } = await import('../src/services/otpService.js');
+const { config } = await import('../src/config/index.js');
+const { sendWhatsAppOtp } = await import('../src/services/whatsappService.js');
 
 test('password hashing verifies correct and rejects wrong passwords', () => {
   const stored = hashPassword('correct horse battery');
@@ -88,4 +92,61 @@ test('request validators return messages only for invalid payloads', () => {
   assert.match(validateOrderStatus({ status: 'Completed' }), /automatically/);
   assert.match(validateOrderStatus({ status: 'Cancelled' }), /cancellation reason/);
   assert.equal(validateOrderStatus({ status: 'Cancelled', reason: 'Customer asked' }), null);
+  assert.equal(validateOtpSend({ phone: '08031234567' }), null);
+  assert.match(validateOtpSend({ phone: '' }), /WhatsApp phone/);
+  assert.equal(validateOtpVerify({ phone: '08031234567', code: '123456' }), null);
+  assert.match(validateOtpVerify({ phone: '08031234567', code: '' }), /required/);
+  assert.match(validateRegister({ name: 'Ada', email: 'a@b.com', password: 'Password123!' }), /phone/);
+  assert.match(validateRegister({ name: 'Ada', email: 'a@b.com', password: 'Password123!', phone: '08031234567' }), /verify/);
+  assert.equal(validateRegister({ name: 'Ada', email: 'a@b.com', password: 'Password123!', phone: '08031234567', otp_verification_token: 'tok' }), null);
+});
+
+test('phone normalization converts Nigerian and international numbers to E.164', () => {
+  assert.equal(normalizeWhatsAppPhone('08031234567'), '+2348031234567');
+  assert.equal(normalizeWhatsAppPhone('8031234567'), '+2348031234567');
+  assert.equal(normalizeWhatsAppPhone('2348031234567'), '+2348031234567');
+  assert.equal(normalizeWhatsAppPhone('+234 803 123 4567'), '+2348031234567');
+  assert.equal(normalizeWhatsAppPhone('+44 7700 900077'), '+447700900077');
+  assert.equal(isValidE164Phone('+2348031234567'), true);
+  assert.equal(isValidE164Phone('123'), false);
+});
+
+test('OTP generation and HMAC verification work accurately', () => {
+  const code = generateOtpCode();
+  assert.match(code, /^\d{6}$/);
+  const hash = hashOtpCode('+2348031234567', 'register', code);
+  assert.equal(verifyOtpHash('+2348031234567', 'register', code, hash), true);
+  assert.equal(verifyOtpHash('+2348031234567', 'register', '000000', hash), code === '000000');
+  assert.equal(verifyOtpHash('+2348099999999', 'register', code, hash), false);
+});
+
+test('sendWhatsAppOtp sends Meta template payload when template name is configured', async () => {
+  const orig = { ...config.whatsapp };
+  const origFetch = globalThis.fetch;
+  let captured = null;
+  config.whatsapp.phoneNumberId = '123456';
+  config.whatsapp.accessToken = 'meta-token';
+  config.whatsapp.apiVersion = 'v18.0';
+  config.whatsapp.otpTemplateName = 'otp_login';
+  config.whatsapp.otpTemplateLang = 'en_US';
+  config.whatsapp.otpTemplateIncludeButton = true;
+  config.whatsapp.otpLogOnly = false;
+  globalThis.fetch = async (url, opts) => {
+    captured = { url, body: JSON.parse(opts.body) };
+    return { ok: true, json: async () => ({ messages: [{ id: 'wamid.1' }] }) };
+  };
+  try {
+    const res = await sendWhatsAppOtp('+2348031234567', '654321', { expiresInMinutes: 10 });
+    assert.equal(res.sent, true);
+    assert.equal(res.mode, 'template');
+    assert.equal(captured.url, 'https://graph.facebook.com/v18.0/123456/messages');
+    assert.equal(captured.body.to, '2348031234567');
+    assert.equal(captured.body.type, 'template');
+    assert.equal(captured.body.template.name, 'otp_login');
+    assert.equal(captured.body.template.components[0].parameters[0].text, '654321');
+    assert.equal(captured.body.template.components[1].parameters[0].text, '654321');
+  } finally {
+    Object.assign(config.whatsapp, orig);
+    globalThis.fetch = origFetch;
+  }
 });

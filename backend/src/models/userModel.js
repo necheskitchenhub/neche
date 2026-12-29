@@ -6,14 +6,18 @@ export const userModel = {
     const q = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
     return q.rows[0] || null;
   },
+  async findByPhone(phone) {
+    const q = await pool.query('SELECT * FROM users WHERE phone=$1', [phone]);
+    return q.rows[0] || null;
+  },
   async findById(id) {
     const q = await pool.query('SELECT * FROM users WHERE id=$1', [id]);
     return q.rows[0] || null;
   },
-  async create({ name, email, passwordHash, role, phone = '', outletName = '' }) {
+  async create({ name, email, passwordHash, role, phone = '', outletName = '', phoneVerifiedAt = null }) {
     const q = await pool.query(
-      'INSERT INTO users(name,email,password_hash,role,phone,outlet_name) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
-      [name, email, passwordHash, role, phone, outletName]
+      'INSERT INTO users(name,email,password_hash,role,phone,outlet_name,phone_verified_at) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+      [name, email, passwordHash, role, phone, outletName, phoneVerifiedAt]
     );
     return q.rows[0];
   },
@@ -64,5 +68,6 @@ export const publicUser = (u) => ({
   id: u.id, name: u.name, email: u.email, role: u.role,
   phone: u.phone || '', outlet_name: u.outlet_name || '',
   profile_image: u.profile_image || '',
+  phone_verified: Boolean(u.phone_verified_at),
   active: u.active !== false, online_status: Boolean(u.online_status),
 });

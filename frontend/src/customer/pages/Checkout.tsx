@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, ChefHat, Copy, Map, PackageCheck, Printer, ShoppingBag, Truck, X, ChevronDown } from 'lucide-react';
+import { ArrowRight, Check, ChefHat, Copy, Download, Map, PackageCheck, ShoppingBag, Truck, X, ChevronDown } from 'lucide-react';
 import { AddressAutocomplete } from './AddressAutocomplete';
+import { downloadReceiptPdf } from '../../lib/receiptPdf';
 
 export type ReceiptSnapshot = {
   orderId: string;
@@ -137,6 +138,27 @@ export function CheckoutPage({
   const [dismissed, setDismissed] = useState(false);
   const [trackingCopied, setTrackingCopied] = useState(false);
   const [trackingCopyError, setTrackingCopyError] = useState(false);
+  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+
+  const handleDownloadReceipt = async () => {
+    if (!receipt || downloadingReceipt) return;
+    setDownloadingReceipt(true);
+    setDownloadError('');
+    try {
+      await downloadReceiptPdf({
+        ...receipt,
+        email: email || undefined,
+        address: address || undefined,
+        paymentReference: paymentReference || undefined,
+      });
+    } catch (err) {
+      console.error('Receipt download failed:', err);
+      setDownloadError('Could not download receipt. Please try again.');
+    } finally {
+      setDownloadingReceipt(false);
+    }
+  };
 
   useEffect(() => {
     if (!paymentVerified) {
@@ -271,9 +293,10 @@ export function CheckoutPage({
                         <small>Please retain this receipt for order tracking.</small>
                       </footer>
                     </article>
+                    {downloadError && <p className="form-notice" role="alert" style={{ marginTop: 10 }}>{downloadError}</p>}
                     <div className="receipt-actions">
-                      <button className="receipt-print-button" onClick={() => window.print()}>
-                        <Printer size={16} /> PRINT RECEIPT
+                      <button type="button" className="receipt-print-button" onClick={() => void handleDownloadReceipt()} disabled={downloadingReceipt}>
+                        <Download size={16} /> {downloadingReceipt ? 'DOWNLOADING…' : 'DOWNLOAD RECEIPT'}
                       </button>
                       <button className="receipt-done-button" onClick={dismissReceipt}>
                         DONE <ArrowRight size={16} />

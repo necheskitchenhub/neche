@@ -6,18 +6,76 @@ function detectApiBase(): string {
 const API_BASE = detectApiBase();
 
 const TOKEN_KEY = 'neches-kitchen-token';
+const USER_KEY = 'neches-kitchen-user';
 export type Role = 'super-admin' | 'boss' | 'chef' | 'dispatch' | 'customer';
-export type AuthUser = { id: string; name: string; email: string; role: Role; phone?: string; outlet_name?: string; profile_image?: string; active?: boolean; online_status?: boolean };
+export type AuthUser = { id: string; name: string; email: string; role: Role; phone?: string; phone_verified?: boolean; outlet_name?: string; profile_image?: string; active?: boolean; online_status?: boolean };
+
+const VALID_ROLES: Role[] = ['super-admin', 'boss', 'chef', 'dispatch', 'customer'];
+
+function decodeTokenPayload(token: string): Record<string, unknown> | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    return JSON.parse(atob(padded)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export function isTokenExpired(token: string): boolean {
+  const payload = decodeTokenPayload(token);
+  if (!payload) return true;
+  if (typeof payload.exp !== 'number') return false;
+  return payload.exp * 1000 <= Date.now();
+}
 
 export function getToken(): string | null {
-  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return null;
+    if (isTokenExpired(token)) {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      return null;
+    }
+    return token;
+  } catch { return null; }
 }
 export function setToken(token: string | null) {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token); else localStorage.removeItem(TOKEN_KEY);
   } catch { /* storage unavailable */ }
 }
-export function clearAuth() { setToken(null); }
+export function getCachedUser(): AuthUser | null {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AuthUser;
+      if (parsed && parsed.id && VALID_ROLES.includes(parsed.role)) return parsed;
+    }
+  } catch { /* ignore invalid cache */ }
+  const payload = decodeTokenPayload(token);
+  const role = payload?.role;
+  if (payload && typeof payload.sub === 'string' && typeof role === 'string' && VALID_ROLES.includes(role as Role)) {
+    return {
+      id: payload.sub,
+      name: typeof payload.name === 'string' ? payload.name : '',
+      email: typeof payload.email === 'string' ? payload.email : '',
+      role: role as Role,
+    };
+  }
+  return null;
+}
+export function setCachedUser(user: AuthUser | null) {
+  try {
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user)); else localStorage.removeItem(USER_KEY);
+  } catch { /* storage unavailable */ }
+}
+export function clearAuth() { setToken(null); setCachedUser(null); }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
@@ -180,7 +238,9 @@ const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 // ---------- Endpoint helpers ----------
 export const authApi = {
   login: (email: string, password: string) => post<{ token: string; user: AuthUser }>('/auth/login', { email, password }),
-  register: (name: string, email: string, password: string, phone = '') => post<{ token: string; user: AuthUser }>('/auth/register', { name, email, password, phone }),
+  sendOtp: (phone: string, purpose = 'register') => post<{ ok: boolean; phone: string; channel: string; expires_in_seconds: number; cooldown_seconds: number; dev_mode?: boolean }>('/auth/otp/send', { phone, purpose }),
+  verifyOtp: (phone: string, code: string, purpose = 'register') => post<{ verified: boolean; phone: string; verification_token: string; expires_in_seconds: number }>('/auth/otp/verify', { phone, code, purpose }),
+  register: (name: string, email: string, password: string, phone: string, otpVerificationToken: string) => post<{ token: string; user: AuthUser }>('/auth/register', { name, email, password, phone, otp_verification_token: otpVerificationToken }),
   me: () => get<{ user: AuthUser }>('/auth/me'),
   updateMe: (body: Record<string, unknown>) => patch<{ user: AuthUser }>('/auth/me', body),
   setOnline: (online: boolean) => patch<{ user: AuthUser }>('/auth/me/online', { online }),

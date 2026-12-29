@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Save, Trash2, FileText } from 'lucide-react';
+import { Plus, Save, Trash2, X } from 'lucide-react';
 import { menuApi, inventoryApi } from '../../lib/api';
 import type { MenuItem, InventoryItem } from '../../types/admin';
 
@@ -82,6 +82,11 @@ export function RecipesPage({ flash }: RecipesProps) {
     setBusyId(null);
   };
 
+  const closeRecipe = () => {
+    setSelectedId(null);
+    setIngredients([]);
+  };
+
   const addIngredient = () => {
     setIngredients([...ingredients, { inventoryItemId: '', inventoryItemName: '', unit: 'pcs', qty: '' }]);
   };
@@ -101,8 +106,7 @@ export function RecipesPage({ flash }: RecipesProps) {
     setIngredients(next);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveRecipe = async () => {
     if (!selected || !selected.id) return;
     const valid = ingredients.every((ing) => ing.inventoryItemId && Number(ing.qty) > 0);
     if (!valid) {
@@ -132,7 +136,7 @@ export function RecipesPage({ flash }: RecipesProps) {
       flash(`Recipe saved for "${selected.name}".`);
     } catch (err) {
       flash(`Could not save recipe: ${err instanceof Error ? err.message : 'network error'}`);
-    }     finally {
+    } finally {
       setSaving(false);
     }
   };
@@ -143,58 +147,47 @@ export function RecipesPage({ flash }: RecipesProps) {
         <div>
           <span className="eyebrow">RECIPE MANAGEMENT</span>
           <h2>Recipes</h2>
-          <p>Set the ingredients required to prepare each dish. Stock is deducted automatically when a chef starts preparing an order.</p>
+          <p>Pick a menu item to define the ingredients required to prepare it. Stock is deducted automatically when a chef starts preparing an order.</p>
         </div>
-        <button className="primary-btn" type="button" onClick={() => { setSelectedId(null); setIngredients([]); }} disabled={loading || Boolean(loadError)}>
-          <FileText size={15} /> New recipe
-        </button>
       </div>
 
       {loadError && <p className="form-notice">{loadError}</p>}
       {loading && <p style={{ color: '#9aaa9f' }}>Loading…</p>}
       {!loading && !loadError && (
-        <div className="recipes-layout">
-          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
-            <div className="panel-heading">
-              <div><h3>Menu items</h3><p>Choose a dish to define its recipe.</p></div>
-            </div>
-            <div style={{ overflow: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 6, padding: 10 }}>
-              {menuItems.length === 0 && <p style={{ color: '#9aaa9f', padding: '0 10px 10px' }}>No menu items found. Add dishes on the Menu & products page first.</p>}
-              {menuItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={selectedId === item.id ? 'chosen' : ''}
-                  onClick={() => selectItem(item)}
-                  style={{
-                    width: '100%', textAlign: 'left', padding: 10,
-                    border: selectedId === item.id ? '1px solid #cfe0d6' : '1px solid #dce5df',
-                    borderRadius: 8, cursor: 'pointer', fontSize: 14,
-                    background: selectedId === item.id ? '#1b3a2c' : '#fff',
-                  }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b style={{ color: selectedId === item.id ? '#eaf4ef' : undefined }}>{item.name}</b>
-                    <span style={{ fontSize: 12, color: selectedId === item.id ? '#cfe0d6' : '#6b7a72' }}>{item.category}</span>
-                  </div>
-                  <small style={{ color: selectedId === item.id ? '#cfe0d6' : '#6b7a72' }}>{money(item.price)}</small>
-                </button>
-              ))}
-            </div>
-          </section>
+        <>
+          <div className="recipes-grid">
+            {menuItems.length === 0 && <p style={{ color: '#9aaa9f', padding: '0 4px' }}>No menu items found. Add dishes on the Menu & products page first.</p>}
+            {menuItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="recipe-menu-card"
+                onClick={() => selectItem(item)}
+              >
+                <span className="recipe-menu-card-top">
+                  <b>{item.name}</b>
+                  <span className="recipe-menu-card-cat">{item.category}</span>
+                </span>
+                <small>{money(item.price)}</small>
+              </button>
+            ))}
+          </div>
 
-          <section className="panel" style={{ height: 560, display: 'flex', flexDirection: 'column' }}>
-            <div className="panel-heading">
-              <div>
-                <h3>{selected ? `Recipe for "${selected.name}"` : 'Select a menu item'}</h3>
-                <p>Ingredients and quantities needed to prepare one order.</p>
-              </div>
-            </div>
-            <div style={{ overflow: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
-              {!selected ? (
-                <p style={{ color: '#9aaa9f', padding: '0 20px 18px' }}>Pick a menu item from the list to start editing its recipe.</p>
-              ) : (
-                <>
-                  {ingredients.length === 0 && <p style={{ color: '#9aaa9f', padding: '0 20px 10px' }}>No ingredients yet. Add one below.</p>}
+          {selected && (
+            <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Recipe for ${selected.name}`} onClick={closeRecipe}>
+              <div className="modal-panel recipe-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-head">
+                  <div>
+                    <h3>Recipe for "{selected.name}"</h3>
+                    <p>Ingredients and quantities needed to prepare one order.</p>
+                  </div>
+                  <button type="button" className="icon-btn modal-close" onClick={closeRecipe} aria-label="Close recipe">
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="recipe-modal-body">
+                  {ingredients.length === 0 && <p style={{ color: '#9aaa9f' }}>No ingredients yet. Add one below.</p>}
                   {ingredients.map((ing, index) => (
                     <div key={index} className="ingredient-row">
                       <select
@@ -240,22 +233,23 @@ export function RecipesPage({ flash }: RecipesProps) {
                   >
                     <Plus size={13} /> Add ingredient
                   </button>
-                </>
-              )}
+                </div>
+
+                <div className="modal-foot">
+                  <button
+                    className="primary-btn"
+                    type="button"
+                    disabled={saving || busyId === selected?.id || ingredients.length === 0 || !ingredients.every((i) => i.inventoryItemId && Number(i.qty) > 0)}
+                    onClick={saveRecipe}
+                  >
+                    <Save size={14} /> {saving ? 'Saving…' : 'Save recipe'}
+                  </button>
+                  {busyId === selected.id && <span style={{ fontSize: 12, color: '#126344', fontWeight: 600 }}>Saved</span>}
+                </div>
+              </div>
             </div>
-            <form onSubmit={handleSave} style={{ marginTop: 'auto', padding: 10, borderTop: '1px solid #dce5df' }}>
-              <button
-                className="primary-btn"
-                type="submit"
-                disabled={saving || busyId === selected?.id || ingredients.length === 0}
-                style={{ padding: '8px 16px', fontSize: 14 }}
-              >
-                <Save size={14} /> {saving ? 'Saving…' : 'Save recipe'}
-              </button>
-              {selected && busyId === selected.id && <span style={{ marginLeft: 10, fontSize: 12, color: '#126344', fontWeight: 600 }}>Saved</span>}
-            </form>
-          </section>
-        </div>
+          )}
+        </>
       )}
     </div>
   );

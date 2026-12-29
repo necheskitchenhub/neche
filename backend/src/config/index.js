@@ -20,6 +20,13 @@ export const config = {
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
     verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
+    otpTemplateName: process.env.WHATSAPP_OTP_TEMPLATE_NAME || '',
+    otpTemplateLang: process.env.WHATSAPP_OTP_TEMPLATE_LANG || 'en_US',
+    otpTemplateIncludeButton: process.env.WHATSAPP_OTP_TEMPLATE_INCLUDE_BUTTON !== 'false',
+    otpTtlMinutes: Math.max(1, Number(process.env.WHATSAPP_OTP_TTL_MINUTES || 10)),
+    otpCooldownSeconds: Math.max(0, Number(process.env.WHATSAPP_OTP_COOLDOWN_SECONDS || 60)),
+    otpMaxAttempts: Math.max(1, Number(process.env.WHATSAPP_OTP_MAX_ATTEMPTS || 5)),
+    otpLogOnly: process.env.WHATSAPP_OTP_LOG_ONLY === 'true' && process.env.NODE_ENV !== 'production',
   },
   payments: {
     provider: (process.env.PAYMENT_PROVIDER || '').toLowerCase(),

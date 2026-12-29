@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { authApi, clearAuth, getToken, setToken } from './api';
+import { authApi, clearAuth, getCachedUser, getToken, setCachedUser, setToken } from './api';
 import type { AuthUser, Role } from './api';
 
 type AuthContextValue = {
@@ -8,7 +8,7 @@ type AuthContextValue = {
   token: string | null;
   ready: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (name: string, email: string, password: string, phone?: string) => Promise<AuthUser>;
+  register: (name: string, email: string, password: string, phone: string, otpVerificationToken: string) => Promise<AuthUser>;
   logout: () => void;
   refreshUser: () => Promise<AuthUser | null>;
   hasRole: (...roles: Role[]) => boolean;
@@ -17,24 +17,34 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUserState] = useState<AuthUser | null>(null);
   const [token, setTokenState] = useState<string | null>(() => getToken());
-  const [ready, setReady] = useState(false);
+  const [user, setUserState] = useState<AuthUser | null>(() => getCachedUser());
+  const ready = true;
 
-  // Resolve auth in the background without blocking the initial render.
-  // The app shows immediately as a guest; user is populated once verified.
+  // Hydrate immediately from localStorage (no blocking loading screen),
+  // then verify/refresh the user profile from /api/auth/me in the background.
+  // If the server returns 401, apiRequest dispatches 'neche-auth-expired' and clears auth.
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (getToken()) {
-        try {
-          const me = await authApi.me();
-          if (!cancelled) setUserState(me.user);
-        } catch {
-          if (!cancelled) { setUserState(null); setTokenState(null); clearAuth(); }
+      if (!getToken()) {
+        if (!cancelled) { setUserState(null); setTokenState(null); }
+        return;
+      }
+      try {
+        const me = await authApi.me();
+        if (!cancelled) {
+          setCachedUser(me.user);
+          setUserState(me.user);
+        }
+      } catch {
+        // Invalid/expired tokens trigger 'neche-auth-expired' in apiRequest.
+        // If token is already cleared, sync React state; otherwise keep cached session during transient network errors.
+        if (!cancelled && !getToken()) {
+          setUserState(null);
+          setTokenState(null);
         }
       }
-      if (!cancelled) setReady(true);
     })();
     const onExpired = () => { setUserState(null); setTokenState(null); };
     window.addEventListener('neche-auth-expired', onExpired);
@@ -42,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const apply = useCallback((t: string, u: AuthUser) => {
-    setToken(t); setTokenState(t); setUserState(u);
+    setToken(t); setCachedUser(u); setTokenState(t); setUserState(u);
     return u;
   }, []);
 
@@ -51,8 +61,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return apply(res.token, res.user);
   }, [apply]);
 
-  const register = useCallback(async (name: string, email: string, password: string, phone = '') => {
-    const res = await authApi.register(name, email, password, phone);
+  const register = useCallback(async (name: string, email: string, password: string, phone: string, otpVerificationToken: string) => {
+    const res = await authApi.register(name, email, password, phone, otpVerificationToken);
     return apply(res.token, res.user);
   }, [apply]);
 
@@ -63,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUser = useCallback(async () => {
     if (!getToken()) return null;
     const me = await authApi.me();
+    setCachedUser(me.user);
     setUserState(me.user);
     return me.user;
   }, []);

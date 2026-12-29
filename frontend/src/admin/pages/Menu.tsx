@@ -70,6 +70,32 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
     setEditing(null);
   };
 
+  useEffect(() => {
+    if (!adding && !editing) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving && !uploading) resetForm();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adding, editing, saving, uploading]);
+
+  const beginAdd = () => {
+    setEditing(null);
+    setName('');
+    setCat('Rice meals');
+    setPrice('');
+    setDescription('');
+    setImageUrl('');
+    setImageFile(null);
+    setAdding(true);
+  };
+
   const beginEdit = (item: MenuItem) => {
     setEditing(item);
     setAdding(false);
@@ -166,7 +192,7 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
           <h2>Menu & products</h2>
           <p>Manage live prices, availability and the dishes customers can order.</p>
         </div>
-        <button className="primary-btn" type="button" onClick={() => { setEditing(null); setAdding((current) => !current); setName(''); setPrice(''); setDescription(''); }} disabled={loading || Boolean(loadError)}>
+        <button className="primary-btn" type="button" onClick={beginAdd} disabled={loading || Boolean(loadError)}>
           <Plus size={16} /> Add menu item
         </button>
       </div>
@@ -178,54 +204,67 @@ export function MenuPage({ setMenuItems, category, setCategory, money, flash }: 
       </div>
 
       {(adding || editing) && (
-        <section className="panel boss-menu-editor">
-          <div className="panel-heading">
-            <div><h3>{editing ? 'Edit menu item' : 'Add a menu item'}</h3><p>Changes are published to the customer menu after saving.</p></div>
-            <button type="button" className="outline-btn" onClick={resetForm} aria-label="Close menu editor"><X size={15} /></button>
-          </div>
-          <div className="campaign-fields">
-            <label><span>Dish name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Grilled fish" /></label>
-            <label><span>Category</span><select value={cat} onChange={(e) => setCat(e.target.value)}>
-              {Array.from(new Set([...BASE_CATEGORIES, ...items.map((item) => item.category).filter(Boolean)])).map((value) => <option key={value}>{value}</option>)}
-            </select></label>
-            <label><span>Price (₦)</span><input type="number" min="1" step="1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="3500" /></label>
-            <label><span>Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short description" /></label>
-            <label>
-              <span>Image</span>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      setImageFile(file);
-                      setImageUrl(URL.createObjectURL(file));
-                    }
-                  }}
-                  disabled={uploading || saving}
-                  style={{ display: 'none' }}
-                  id="menu-image-upload"
-                />
-                <button
-                  type="button"
-                  className="outline-btn"
-                  onClick={() => document.getElementById('menu-image-upload')?.click()}
-                  disabled={uploading || saving}
-                >
-                  <Image size={14} /> {imageFile ? 'Change image' : 'Upload image'}
-                </button>
-                {imageUrl && (
-                  <img src={imageUrl} alt="Preview" style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 6, border: '1px solid #dce5df' }} />
-                )}
-              </div>
-            </label>
-          </div>
-          <div className="boss-menu-editor-actions">
-            <button className="primary-btn" type="button" onClick={() => void saveItem()} disabled={saving || uploading}><Check size={15} /> {saving ? 'Saving…' : uploading ? 'Uploading image…' : editing ? 'Save changes' : 'Add to menu'}</button>
-            <button className="outline-btn" type="button" onClick={resetForm} disabled={saving || uploading}>Cancel</button>
-          </div>
-        </section>
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => { if (!saving && !uploading) resetForm(); }}
+        >
+          <section
+            className="panel boss-menu-editor"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="menu-editor-title"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: 'min(640px, 100%)', maxHeight: '90vh', overflowY: 'auto', margin: 0 }}
+          >
+            <div className="panel-heading">
+              <div><h3 id="menu-editor-title">{editing ? 'Edit menu item' : 'Add a menu item'}</h3><p>Changes are published to the customer menu after saving.</p></div>
+              <button type="button" className="outline-btn" onClick={resetForm} disabled={saving || uploading} aria-label="Close menu editor"><X size={15} /></button>
+            </div>
+            <div className="campaign-fields">
+              <label><span>Dish name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Grilled fish" /></label>
+              <label><span>Category</span><select value={cat} onChange={(e) => setCat(e.target.value)}>
+                {Array.from(new Set([...BASE_CATEGORIES, ...items.map((item) => item.category).filter(Boolean)])).map((value) => <option key={value}>{value}</option>)}
+              </select></label>
+              <label><span>Price (₦)</span><input type="number" min="1" step="1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="3500" /></label>
+              <label><span>Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short description" /></label>
+              <label>
+                <span>Image</span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        setImageFile(file);
+                        setImageUrl(URL.createObjectURL(file));
+                      }
+                    }}
+                    disabled={uploading || saving}
+                    style={{ display: 'none' }}
+                    id="menu-image-upload"
+                  />
+                  <button
+                    type="button"
+                    className="outline-btn"
+                    onClick={() => document.getElementById('menu-image-upload')?.click()}
+                    disabled={uploading || saving}
+                  >
+                    <Image size={14} /> {imageFile ? 'Change image' : 'Upload image'}
+                  </button>
+                  {imageUrl && (
+                    <img src={imageUrl} alt="Preview" style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 6, border: '1px solid #dce5df' }} />
+                  )}
+                </div>
+              </label>
+            </div>
+            <div className="boss-menu-editor-actions">
+              <button className="primary-btn" type="button" onClick={() => void saveItem()} disabled={saving || uploading}><Check size={15} /> {saving ? 'Saving…' : uploading ? 'Uploading image…' : editing ? 'Save changes' : 'Add to menu'}</button>
+              <button className="outline-btn" type="button" onClick={resetForm} disabled={saving || uploading}>Cancel</button>
+            </div>
+          </section>
+        </div>
       )}
 
       {loading && <p className="boss-menu-message">Loading live menu…</p>}
