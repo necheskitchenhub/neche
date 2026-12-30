@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supportApi } from '../../lib/api';
-import { Headphones } from 'lucide-react';
+import { Send } from 'lucide-react';
 
 export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
   const [tickets, setTickets] = useState<any[]>([]);
@@ -23,7 +23,7 @@ export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
       } catch { /* ignore */ }
     }
   }).catch(() => flash('Failed to load tickets'));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); const id = setInterval(load, 15000); return () => clearInterval(id); }, []);
 
   const open = async (t: any) => {
     setSelected(t);
@@ -85,7 +85,7 @@ export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
               </div>
               <div className="support-chat-composer">
                 <textarea value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply..." />
-                <button className="support-chat-send" onClick={send}><Headphones size={16} /></button>
+                <button className="support-chat-send" onClick={send} disabled={sending}><Send size={16} /></button>
               </div>
             </div>
           </div>

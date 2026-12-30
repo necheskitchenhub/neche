@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { MessageCircle, X, Send, Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { supportApi } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
 
@@ -7,6 +8,7 @@ const CATEGORIES = ['Order issue', 'Delivery', 'Payment', 'Menu', 'Other'];
 
 export function SupportWidget() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'home' | 'form' | 'chat'>('home');
   const [subject, setSubject] = useState('');
@@ -20,13 +22,35 @@ export function SupportWidget() {
   const [tickets, setTickets] = useState<any[]>([]);
 
   useEffect(() => {
+    if (!user) return;
+    const pending = localStorage.getItem('neche-pending-support');
+    if (!pending) return;
+    try {
+      const payload = JSON.parse(pending);
+      supportApi.create(payload).then((t: any) => {
+        localStorage.removeItem('neche-pending-support');
+        setTicket(t);
+        supportApi.get(String(t.id)).then((d: any) => setMessages(d.messages || []));
+        setView('chat');
+        setOpen(true);
+      }).catch(() => {});
+    } catch { localStorage.removeItem('neche-pending-support'); }
+  }, [user]);
+
+  useEffect(() => {
     if (open && user) {
       supportApi.list().then((r: any) => setTickets(Array.isArray(r) ? r : r?.tickets || [])).catch(() => {});
     }
   }, [open, user]);
 
   const submit = async () => {
-    const t = await supportApi.create({ subject, category, description, order_number: orderNumber });
+    const payload = { subject, category, description, order_number: orderNumber };
+    if (!user) {
+      localStorage.setItem('neche-pending-support', JSON.stringify(payload));
+      navigate('/register');
+      return;
+    }
+    const t = await supportApi.create(payload);
     setTicket(t);
     const d = await supportApi.get(String((t as any).id));
     setMessages((d as any).messages || []);

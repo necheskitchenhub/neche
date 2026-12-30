@@ -39,7 +39,7 @@ export const getTicket = asyncHandler(async (req, res) => {
   const t = await supportModel.getTicket(Number(req.params.id));
   if (!t) return res.status(404).json({ error: 'Ticket not found' });
   const isAdmin = req.user && ['boss','super-admin'].includes(req.user.role);
-  if (!isAdmin && t.customer_id !== req.user?.sub) return res.status(403).json({ error: 'Forbidden' });
+  if (!isAdmin && req.user && t.customer_id !== req.user?.sub) return res.status(403).json({ error: 'Ticket not found' });
   const includeInternal = isAdmin;
   const messages = await supportModel.listMessages(t.id, includeInternal);
   await supportModel.markRead(t.id, isAdmin ? 'admin' : 'customer');
@@ -50,7 +50,7 @@ export const replyTicket = asyncHandler(async (req, res) => {
   const t = await supportModel.getTicket(Number(req.params.id));
   if (!t) return res.status(404).json({ error: 'Ticket not found' });
   const isAdmin = req.user && ['boss','super-admin'].includes(req.user.role);
-  if (!isAdmin && t.customer_id !== req.user?.sub) return res.status(403).json({ error: 'Forbidden' });
+  if (!isAdmin && req.user && t.customer_id !== req.user?.sub) return res.status(403).json({ error: 'Forbidden' });
   const senderType = isAdmin ? 'admin' : 'customer';
   const msg = await supportModel.addMessage({
     ticketId: t.id,
