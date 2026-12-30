@@ -30,6 +30,7 @@ import type { SiteContent } from '../shared/siteContent';
 import { useAuth } from '../lib/AuthContext';
 import { ReviewPopup } from '../shared/ReviewPopup';
 import { WhatsAppJoinPopup, useWhatsAppPopup } from '../shared/WhatsAppJoinPopup';
+import { OnboardingGuide, useOnboarding } from '../shared/OnboardingGuide';
 
 const foods: Food[] = [
   {
@@ -173,10 +174,21 @@ export function CustomerApp() {
   const [receipt, setReceipt] = useState<ReceiptSnapshot | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [whatsappOpen, setWhatsappOpen] = useState(false);
+  const onboarding = useOnboarding(Boolean(user));
+  const prevOnboardingOpen = useRef(onboarding.open);
+  useEffect(() => {
+    if (prevOnboardingOpen.current && !onboarding.open && user) {
+      const seen = localStorage.getItem('neches-whatsapp-popup-seen') === '1';
+      if (!seen) setWhatsappOpen(true);
+    }
+    prevOnboardingOpen.current = onboarding.open;
+  }, [onboarding.open, user]);
 
   // Show WhatsApp join popup once after first login.
   useEffect(() => {
     if (!user) return;
+    const seenOnboarding = localStorage.getItem('neches-onboarding-seen') === '1';
+    if (!seenOnboarding) return;
     const seen = localStorage.getItem('neches-whatsapp-popup-seen') === '1';
     if (!seen) setWhatsappOpen(true);
   }, [user?.id]);
@@ -834,6 +846,7 @@ export function CustomerApp() {
       {whatsappOpen && (
         <WhatsAppJoinPopup onClose={() => setWhatsappOpen(false)} />
       )}
+      <OnboardingGuide open={onboarding.open} onClose={onboarding.close} />
     </div>
   );
 }

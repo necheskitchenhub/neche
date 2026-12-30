@@ -6637,3 +6637,19 @@ body { min-width:320px; }
   display:inline-block;margin-top:10px;padding:8px 14px;border:1px solid #25d366;border-radius:8px;background:#25d366;color:#fff;font-size:13px;font-weight:600;text-decoration:none;text-align:center;
 }
 .wa-track-btn:hover{background:#1ebe5f;border-color:#1ebe5f}
+/* Onboarding guide */
+.onboard-overlay { position: fixed; inset: 0; background: rgba(10,12,18,0.6); backdrop-filter: blur(4px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.onboard-card { position: relative; width: min(420px, 92vw); background: #fff; border-radius: 18px; padding: 28px 24px 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); text-align: center; }
+.onboard-close { position: absolute; top: 12px; right: 12px; background: none; border: none; cursor: pointer; color: #666; }
+.onboard-progress { font-size: 12px; color: #888; margin-bottom: 12px; }
+.onboard-icon { width: 56px; height: 56px; border-radius: 50%; background: #fff4ea; color: #e86a2c; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; }
+.onboard-title { font-size: 18px; font-weight: 700; margin: 0 0 8px; }
+.onboard-text { font-size: 14px; color: #555; line-height: 1.5; margin: 0 0 16px; }
+.onboard-dots { display: flex; gap: 6px; justify-content: center; margin-bottom: 18px; }
+.onboard-dot { width: 8px; height: 8px; border-radius: 50%; background: #ddd; }
+.onboard-dot.active { background: #e86a2c; width: 18px; border-radius: 4px; }
+.onboard-actions { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.onboard-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 14px; border-radius: 10px; border: 1px solid #e5e5e5; background: #fff; cursor: pointer; font-weight: 600; }
+.onboard-btn.primary { background: #e86a2c; color: #fff; border-color: #e86a2c; }
+.onboard-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.onboard-skip { background: none; border: none; color: #888; cursor: pointer; font-size: 13px; margin-top: 4px; }
