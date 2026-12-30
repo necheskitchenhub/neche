@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS users(
   name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('super-admin','boss','chef','dispatch','customer')),
   phone TEXT DEFAULT '', outlet_name TEXT DEFAULT '',
+  birth_month INT DEFAULT NULL CHECK(birth_month IS NULL OR birth_month BETWEEN 1 AND 12),
+  birth_year INT DEFAULT NULL CHECK(birth_year IS NULL OR birth_year BETWEEN 1900 AND 2100),
   active BOOLEAN NOT NULL DEFAULT TRUE,
   profile_image TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

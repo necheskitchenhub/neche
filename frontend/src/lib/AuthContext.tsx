@@ -8,7 +8,7 @@ type AuthContextValue = {
   token: string | null;
   ready: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (name: string, email: string, password: string, phone: string, otpVerificationToken: string) => Promise<AuthUser>;
+  register: (name: string, email: string, password: string, phone: string, otpVerificationToken: string, birthMonth?: number, birthYear?: number) => Promise<AuthUser>;
   logout: () => void;
   refreshUser: () => Promise<AuthUser | null>;
   hasRole: (...roles: Role[]) => boolean;
@@ -61,8 +61,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return apply(res.token, res.user);
   }, [apply]);
 
-  const register = useCallback(async (name: string, email: string, password: string, phone: string, otpVerificationToken: string) => {
-    const res = await authApi.register(name, email, password, phone, otpVerificationToken);
+  const register = useCallback(async (name: string, email: string, password: string, phone: string, otpVerificationToken: string, birthMonth?: number, birthYear?: number) => {
+    const res = await authApi.register(name, email, password, phone, otpVerificationToken, birthMonth, birthYear);
     return apply(res.token, res.user);
   }, [apply]);
 

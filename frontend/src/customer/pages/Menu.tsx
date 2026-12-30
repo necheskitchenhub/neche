@@ -35,14 +35,30 @@ export function MenuPage({
   outlets,
   content,
 }: MenuPageProps) {
-  const categories = ['All', ...Array.from(new Set(foods.map((f) => f.category)))];
   const outletNames = outlets && outlets.length ? outlets.map((o) => o.name) : ['UI Main Gate', 'UI Second Gate'];
-  const filtered = foods.filter(
-    food =>
-      (category === 'All' || food.category === category) &&
-      (food.name.toLowerCase().includes(query.toLowerCase()) ||
-        food.description.toLowerCase().includes(query.toLowerCase()))
-  );
+  const searchLower = (query || '').toLowerCase().trim();
+
+  // Build ordered category list: keep original order of first appearance.
+  const orderedCategories: string[] = [];
+  foods.forEach((f) => { if (!orderedCategories.includes(f.category)) orderedCategories.push(f.category); });
+
+  // Filter foods by search if a query is present.
+  const filteredFoods = searchLower
+    ? foods.filter(
+        food =>
+          food.name.toLowerCase().includes(searchLower) ||
+          food.description.toLowerCase().includes(searchLower)
+      )
+    : foods;
+
+  // Group foods by category.
+  const foodsByCategory: Record<string, Food[]> = {};
+  filteredFoods.forEach((f) => {
+    if (!foodsByCategory[f.category]) foodsByCategory[f.category] = [];
+    foodsByCategory[f.category].push(f);
+  });
+
+  const categoriesWithFoods = orderedCategories.filter((c) => (foodsByCategory[c] || []).length > 0);
 
   return (
     <section className="menu-section section-wrap" id="menu">
@@ -67,17 +83,6 @@ export function MenuPage({
         </div>
       </div>
       <div className="menu-toolbar">
-        <div className="category-tabs">
-          {categories.map(item => (
-            <button
-              key={item}
-              className={category === item ? 'category active' : 'category'}
-              onClick={() => setCategory(item)}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
         <div className="outlet-picker-wrap">
           <button
             className="outlet-picker"
@@ -98,58 +103,68 @@ export function MenuPage({
           )}
         </div>
       </div>
-      <div className="food-grid">
-        {filtered.map(food => (
-          <article className="food-card" key={food.id}>
-            <div className="food-image">
-              <img src={food.image} alt={food.name} />
-              {food.tag && <span className="food-tag">{food.tag}</span>}
-              <button
-                className="quick-add"
-                onClick={() => {
-                  onAddToCart(food);
-                  onSetNotice(food.name + ' added to your order.');
-                }}
-                aria-label={'Add ' + food.name}
-              >
-                <span>+</span>
-              </button>
+
+      <div className="menu-categories">
+        {categoriesWithFoods.map((cat) => (
+          <section key={cat} className="menu-category-block">
+            <div className="menu-category-header">
+              <h3 className="menu-category-title">{cat}</h3>
+              <span className="menu-category-count">{foodsByCategory[cat].length}</span>
             </div>
-            <div className="food-info">
-              <div>
-                <h3>{food.name}</h3>
-                <p>{food.description}</p>
-              </div>
-              <div className="food-bottom">
-                <strong>{money(food.price)}</strong>
-                <button
-                  onClick={() => {
-                    onAddToCart(food);
-                    onSetNotice(food.name + ' added to your order.');
-                  }}
-                >
-                  Add to order <span>+</span>
-                </button>
-              </div>
+            <div className="menu-category-grid">
+              {foodsByCategory[cat].map((food) => (
+                <article className="food-card" key={food.id}>
+                  <div className="food-image">
+                    <img src={food.image} alt={food.name} />
+                    {food.tag && <span className="food-tag">{food.tag}</span>}
+                    <button
+                      className="quick-add"
+                      onClick={() => {
+                        onAddToCart(food);
+                        onSetNotice(food.name + ' added to your order.');
+                      }}
+                      aria-label={'Add ' + food.name}
+                    >
+                      <span>+</span>
+                    </button>
+                  </div>
+                  <div className="food-info">
+                    <div>
+                      <h3>{food.name}</h3>
+                      <p>{food.description}</p>
+                    </div>
+                    <div className="food-bottom">
+                      <strong>{money(food.price)}</strong>
+                      <button
+                        onClick={() => {
+                          onAddToCart(food);
+                          onSetNotice(food.name + ' added to your order.');
+                        }}
+                      >
+                        Add to order <span>+</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
             </div>
-          </article>
+          </section>
         ))}
+        {categoriesWithFoods.length === 0 && (
+          <div className="empty-menu">
+            <Search size={28} />
+            <h3>No dishes found</h3>
+            <p>Try another search or choose a different category.</p>
+            <button
+              onClick={() => {
+                setQuery('');
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
       </div>
-      {filtered.length === 0 && (
-        <div className="empty-menu">
-          <Search size={28} />
-          <h3>No dishes found</h3>
-          <p>Try another search or choose a different category.</p>
-          <button
-            onClick={() => {
-              setQuery('');
-              setCategory('All');
-            }}
-          >
-            Clear filters
-          </button>
-        </div>
-      )}
       <div className="menu-footnote">
         <span>
           <span>🍃</span> Prepared fresh daily

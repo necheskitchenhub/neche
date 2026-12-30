@@ -28,6 +28,12 @@ export function validateRegister(body = {}) {
   if (!isNonEmptyString(body.otp_verification_token) && !isNonEmptyString(body.verification_token)) {
     return 'Please verify your WhatsApp phone number before creating an account';
   }
+  if (!Number.isFinite(Number(body.birth_month)) || Number(body.birth_month) < 1 || Number(body.birth_month) > 12) {
+    return 'A valid birth month is required';
+  }
+  if (!Number.isFinite(Number(body.birth_year)) || Number(body.birth_year) < 1900 || Number(body.birth_year) > 2100) {
+    return 'A valid birth year is required';
+  }
   return null;
 }
 export function validateStaffCreate(body = {}) {

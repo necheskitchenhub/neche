@@ -12,6 +12,8 @@ export function RegisterPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+const [birthMonth, setBirthMonth] = useState('');
+const [birthYear, setBirthYear] = useState('');
 
   const [otpCode, setOtpCode] = useState('');
   const [otpSentTo, setOtpSentTo] = useState('');
@@ -104,7 +106,7 @@ export function RegisterPage() {
     setError('');
     setSubmitting(true);
     try {
-      await register(name.trim(), email.trim(), password, verifiedPhone, verificationToken);
+      await register(name.trim(), email.trim(), password, verifiedPhone, verificationToken, Number(birthMonth) || undefined, Number(birthYear) || undefined);
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
@@ -248,6 +250,20 @@ export function RegisterPage() {
           {confirmPassword && password !== confirmPassword && (
             <p role="alert" style={{ color: '#f0a35e', fontSize: 12, margin: 0 }}>Passwords do not match.</p>
           )}
+          <div className="birthday-fields" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '13px' }}>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span>Birth month</span>
+              <div>
+                <input type="number" min="1" max="12" value={birthMonth} onChange={(e) => setBirthMonth(e.target.value)} placeholder="MM" />
+              </div>
+            </label>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span>Birth year</span>
+              <div>
+                <input type="number" min="1900" max="2100" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder="YYYY" />
+              </div>
+            </label>
+          </div>
           {error && (
             <div className="auth-error-card" role="alert">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: '#fca5a5' }}>

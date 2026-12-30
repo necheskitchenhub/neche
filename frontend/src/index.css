@@ -499,11 +499,42 @@ body { min-width:320px; }
   filter: drop-shadow(0 0 6px rgba(233, 162, 59, 0.45));
 }
 
-.review-error {
-  color: #D85C32;
-  font-size: 12px;
-  margin: 0;
+.review-field-readonly {
+  display: grid;
+  gap: 9px;
+}
+
+.review-order-display {
+  padding: 15px 16px;
+  border-radius: 12px;
+  border: 1px solid #E8DED1;
+  background: #F0E5D6;
+  color: #27231F;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
   font-weight: 600;
+}
+
+.birthday-fields input {
+  width: 100%;
+  background: #FFFFFF;
+  border: 1px solid #E8DED1;
+  border-radius: 12px;
+  padding: 15px 16px;
+  color: #27231F;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.birthday-fields input:focus {
+  border-color: #D85C32;
+  box-shadow: 0 0 0 3px rgba(216, 92, 50, 0.12);
+}
+
+.birthday-fields input::placeholder {
+  color: #AAA096;
 }
 
 .review-actions {
@@ -1202,6 +1233,43 @@ body { min-width:320px; }
   background: none;
   color: var(--orange);
   font-weight: 700;
+}
+.site-shell .menu-category-block{
+  margin-bottom: 48px;
+}
+.site-shell .menu-category-header{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #efe8dc;
+}
+.site-shell .menu-category-title{
+  font-family: "Playfair Display", serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: #27231F;
+  margin: 0;
+  letter-spacing: -0.5px;
+}
+.site-shell .menu-category-count{
+  font-size: 12px;
+  font-weight: 600;
+  color: #82766C;
+  background: #F0E5D6;
+  padding: 4px 12px;
+  border-radius: 20px;
+}
+.site-shell .menu-category-grid{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+@media (max-width: 760px){
+  .site-shell .menu-category-grid{
+    grid-template-columns: 1fr;
+  }
 }
 .site-shell .story-section{
   display: grid;

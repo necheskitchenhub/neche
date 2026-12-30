@@ -248,7 +248,7 @@ export const authApi = {
   login: (email: string, password: string) => post<{ token: string; user: AuthUser }>('/auth/login', { email, password }),
   sendOtp: (phone: string, purpose = 'register') => post<{ ok: boolean; phone: string; channel: string; expires_in_seconds: number; cooldown_seconds: number; dev_mode?: boolean }>('/auth/otp/send', { phone, purpose }),
   verifyOtp: (phone: string, code: string, purpose = 'register') => post<{ verified: boolean; phone: string; verification_token: string; expires_in_seconds: number }>('/auth/otp/verify', { phone, code, purpose }),
-  register: (name: string, email: string, password: string, phone: string, otpVerificationToken: string) => post<{ token: string; user: AuthUser }>('/auth/register', { name, email, password, phone, otp_verification_token: otpVerificationToken }),
+  register: (name: string, email: string, password: string, phone: string, otpVerificationToken: string, birthMonth?: number, birthYear?: number) => post<{ token: string; user: AuthUser }>('/auth/register', { name, email, password, phone, otp_verification_token: otpVerificationToken, birth_month: birthMonth, birth_year: birthYear }),
   me: () => get<{ user: AuthUser }>('/auth/me'),
   updateMe: (body: Record<string, unknown>) => patch<{ user: AuthUser }>('/auth/me', body),
   setOnline: (online: boolean) => patch<{ user: AuthUser }>('/auth/me/online', { online }),

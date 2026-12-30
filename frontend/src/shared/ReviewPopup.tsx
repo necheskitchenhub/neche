@@ -73,7 +73,7 @@ export function ReviewPopup({ onClose, mode, orderId, trackingCode, onSubmitted 
 
         {!submitted ? (
           <div className="review-body">
-            {mode === 'guest' && (
+            {mode === 'guest' ? (
               <div className="review-field">
                 <label htmlFor="review-order-number">Order number</label>
                 <input
@@ -83,6 +83,11 @@ export function ReviewPopup({ onClose, mode, orderId, trackingCode, onSubmitted 
                   onChange={(e) => setGuestOrderNumber(e.target.value)}
                   placeholder="e.g. NK-ABC123"
                 />
+              </div>
+            ) : (
+              <div className="review-field review-field-readonly">
+                <label>Order number</label>
+                <span className="review-order-display">{orderId || trackingCode || '—'}</span>
               </div>
             )}
             <div className="review-field">

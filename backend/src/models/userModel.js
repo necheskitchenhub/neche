@@ -14,10 +14,10 @@ export const userModel = {
     const q = await pool.query('SELECT * FROM users WHERE id=$1', [id]);
     return q.rows[0] || null;
   },
-  async create({ name, email, passwordHash, role, phone = '', outletName = '', phoneVerifiedAt = null }) {
+  async create({ name, email, passwordHash, role, phone = '', outletName = '', phoneVerifiedAt = null, birthMonth = null, birthYear = null }) {
     const q = await pool.query(
-      'INSERT INTO users(name,email,password_hash,role,phone,outlet_name,phone_verified_at) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
-      [name, email, passwordHash, role, phone, outletName, phoneVerifiedAt]
+      'INSERT INTO users(name,email,password_hash,role,phone,outlet_name,birth_month,birth_year,phone_verified_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
+      [name, email, passwordHash, role, phone, outletName, birthMonth, birthYear, phoneVerifiedAt]
     );
     return q.rows[0];
   },
@@ -26,10 +26,12 @@ export const userModel = {
     return q.rows;
   },
   async update(id, fields) {
-    const { sets, values } = buildPatch(fields);
+    // birth_month and birth_year are immutable after account creation.
+    const { birth_month: _bm, birth_year: _by, ...safeFields } = fields;
+    const { sets, values } = buildPatch(safeFields);
     if (!sets.length) return null;
     sets.push('updated_at=NOW()');
-    const q = await pool.query(`UPDATE users SET ${sets.join(',')} WHERE id=$1 RETURNING id,name,email,role,phone,outlet_name,profile_image,active,online_status,created_at`, [id, ...values]);
+    const q = await pool.query(`UPDATE users SET ${sets.join(',')} WHERE id=$1 RETURNING id,name,email,role,phone,outlet_name,birth_month,birth_year,profile_image,active,online_status,created_at`, [id, ...values]);
     return q.rows[0] || null;
   },
   async setOnlineStatus(id, online) {
@@ -67,6 +69,7 @@ export const userModel = {
 export const publicUser = (u) => ({
   id: u.id, name: u.name, email: u.email, role: u.role,
   phone: u.phone || '', outlet_name: u.outlet_name || '',
+  birth_month: u.birth_month || null, birth_year: u.birth_year || null,
   profile_image: u.profile_image || '',
   phone_verified: Boolean(u.phone_verified_at),
   active: u.active !== false, online_status: Boolean(u.online_status),

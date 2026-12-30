@@ -59,6 +59,8 @@ export async function register(req, res) {
   const otpToken = cleanString(req.body.otp_verification_token || req.body.verification_token || '', 200);
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedPhone = requireNormalizedPhone(phone);
+  const birthMonth = req.body.birth_month !== undefined ? Number(req.body.birth_month) : null;
+  const birthYear = req.body.birth_year !== undefined ? Number(req.body.birth_year) : null;
   const existing = await userModel.findByEmail(normalizedEmail);
   if (existing) throw conflict('An account with this email already exists');
   const existingPhone = await userModel.findByPhone(normalizedPhone);
@@ -70,6 +72,8 @@ export async function register(req, res) {
     passwordHash: hashPassword(password),
     role: 'customer',
     phone: normalizedPhone,
+    birthMonth,
+    birthYear,
     phoneVerifiedAt: new Date(),
   });
   await customerModel.ensureForUser({ userId: user.id, name: user.name, email: user.email, phone: user.phone || '' });
