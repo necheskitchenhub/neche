@@ -28,6 +28,8 @@ import { menuApi, outletsApi, ordersApi, paymentsApi, cartApi, mapMenuItemToFood
 import { loadSiteContent, getSiteContent } from '../shared/siteContent';
 import type { SiteContent } from '../shared/siteContent';
 import { useAuth } from '../lib/AuthContext';
+import { ReviewPopup } from '../shared/ReviewPopup';
+import { WhatsAppJoinPopup, useWhatsAppPopup } from '../shared/WhatsAppJoinPopup';
 
 const foods: Food[] = [
   {
@@ -167,8 +169,17 @@ export function CustomerApp() {
   const [idempotencyKey, setIdempotencyKey] = useState(() => `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   const [paymentVerified, setPaymentVerified] = useState(false);
   const [paymentReference, setPaymentReference] = useState('');
-  const [receipt, setReceipt] = useState<ReceiptSnapshot | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptSnapshot | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [whatsappOpen, setWhatsappOpen] = useState(false);
+
+  // Show WhatsApp join popup once after first login.
+  useEffect(() => {
+    if (!user) return;
+    const seen = localStorage.getItem('neches-whatsapp-popup-seen') === '1';
+    if (!seen) setWhatsappOpen(true);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user) return;
@@ -521,6 +532,15 @@ export function CustomerApp() {
               <button
                 className="nav-track"
                 onClick={() => {
+                  setReviewOpen(true);
+                  setMobileMenu(false);
+                }}
+              >
+                Drop a review <span>↗</span>
+              </button>
+              <button
+                className="nav-track"
+                onClick={() => {
                   navigate('/tracking');
                   setMobileMenu(false);
                 }}
@@ -803,6 +823,16 @@ export function CustomerApp() {
             <span>Made for good food lovers at UI.</span>
           </div>
         </footer>
+      )}
+      {reviewOpen && (
+        <ReviewPopup
+          mode="guest"
+          onClose={() => setReviewOpen(false)}
+          onSubmitted={() => setReviewOpen(false)}
+        />
+      )}
+      {whatsappOpen && (
+        <WhatsAppJoinPopup onClose={() => setWhatsappOpen(false)} />
       )}
     </div>
   );

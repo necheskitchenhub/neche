@@ -9,6 +9,7 @@ import {
   CreditCard,
   Box,
   ClipboardList,
+  Star,
 } from 'lucide-react';
 import { BossPortal } from './pages/Overview';
 import { InventoryPage } from '../../pages/Inventory';
@@ -30,6 +31,7 @@ export const bossPortal: PortalConfig = {
     { label: 'Inventory', path: 'inventory', page: 'inventory', icon: Box },
     { label: 'Outlets', path: 'outlets', page: 'outlets', icon: Store },
     { label: 'Payments', path: 'payments', page: 'payments', icon: CreditCard },
+    { label: 'Reviews', path: 'reviews', page: 'reviews', icon: Star },
     { label: 'Reports', path: 'reports', page: 'reports', icon: TrendingUp },
   ],
 };

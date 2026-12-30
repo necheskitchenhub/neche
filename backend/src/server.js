@@ -6,6 +6,7 @@ import { startCampaignWorker } from './jobs/campaignWorker.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
 import { pool } from './config/db.js';
 import { runMigrations } from '../sql/migrations/run-migrations.js';
+import { cancelStaleOrders } from './controllers/ordersController.js';
 
 runMigrations().catch((err) => {
   console.error('[migrations] failed to run migrations on boot:', err.message);
@@ -14,6 +15,21 @@ runMigrations().catch((err) => {
 
 startCampaignWorker();
 startEmailWorker();
+
+// Auto-cancel New orders not accepted within 24 hours: run on boot, then every hour.
+cancelStaleOrders().then(({ cancelled, skipped }) => {
+  console.log(`[auto-cancel] boot scan: cancelled=${cancelled} skipped=${skipped}`);
+}).catch((err) => {
+  console.error('[auto-cancel] boot scan failed:', err.message);
+});
+const autoCancelInterval = setInterval(() => {
+  cancelStaleOrders().then(({ cancelled, skipped }) => {
+    if (cancelled > 0) console.log(`[auto-cancel] hourly scan: cancelled=${cancelled} skipped=${skipped}`);
+  }).catch((err) => {
+    console.error('[auto-cancel] hourly scan failed:', err.message);
+  });
+}, 60 * 60 * 1000);
+autoCancelInterval.unref();
 
 // Detect a non-loopback LAN IPv4 so the startup log reflects the current Wi-Fi IP.
 function lanAddress() {

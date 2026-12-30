@@ -248,7 +248,14 @@ export function RegisterPage() {
           {confirmPassword && password !== confirmPassword && (
             <p role="alert" style={{ color: '#f0a35e', fontSize: 12, margin: 0 }}>Passwords do not match.</p>
           )}
-          {error && <p role="alert" style={{ color: '#f0a35e', margin: 0 }}>{error}</p>}
+          {error && (
+            <div className="auth-error-card" role="alert">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: '#fca5a5' }}>
+                Account error
+              </span>
+              <p style={{ margin: '6px 0 0', fontSize: 13, color: '#fecaca', lineHeight: 1.5 }}>{error}</p>
+            </div>
+          )}
           <button className="primary-btn" type="submit" disabled={submitting || !phoneVerified}>
             {submitting ? 'Creating…' : 'Create account'} <ArrowRight size={16} />
           </button>

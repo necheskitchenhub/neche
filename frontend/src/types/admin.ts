@@ -24,6 +24,8 @@ export type Order = {
   discount?: number;
   prep_minutes?: number | null;
   estimated_ready_at?: string | null;
+  accepted_by?: string | null;
+  accepted_at?: string | null;
 };
 
 export type MenuItem = {

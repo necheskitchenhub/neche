@@ -1,7 +1,10 @@
-import { ArrowRight, Map, Clock3, Utensils, ArrowUpRight, Search, ChevronDown, Leaf } from 'lucide-react';
+import { ArrowRight, Map, Clock3, Utensils, ArrowUpRight, Search, ChevronDown, Leaf, Star, Plus } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import type { Food, OutletOption } from '../types';
 import type { SiteContent } from '../../shared/siteContent';
+import { useState, useEffect } from 'react';
+import { ReviewPopup } from '../../shared/ReviewPopup';
+import { reviewsApi } from '../../lib/api';
 
 type HomePageProps = {
   foods: Food[];
@@ -45,6 +48,18 @@ export function HomePage({
       (food.name.toLowerCase().includes(query.toLowerCase()) ||
         food.description.toLowerCase().includes(query.toLowerCase()))
   );
+  const [guestReviewOpen, setGuestReviewOpen] = useState(false);
+  const [homeReviews, setHomeReviews] = useState<any[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    reviewsApi.list({ limit: 20 })
+      .then((res) => {
+        if (!cancelled) setHomeReviews(res.reviews || []);
+      })
+      .catch(() => { /* keep empty */ });
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <>
@@ -307,6 +322,34 @@ export function HomePage({
         </div>
       </section>
 
+      <section className="reviews-section">
+        <div className="reviews-header">
+          <div>
+            <span>CUSTOMER REVIEWS</span>
+            <h2>What our customers say</h2>
+          </div>
+          <button className="text-link" onClick={() => setGuestReviewOpen(true)}>
+            <Plus size={14} /> Drop a review
+          </button>
+        </div>
+        <div className="reviews-grid">
+          {homeReviews.length === 0 ? (
+            <div className="reviews-empty">
+              <Star size={24} />
+              <p>No reviews yet. Be the first to share your experience.</p>
+            </div>
+          ) : (
+            [...homeReviews.slice(0, 6), ...homeReviews.slice(0, 6)].map((r: any, i: number) => (
+              <article key={`${r.id}-${i}`} className="customer-review-card">
+                <div><span>{r.customer_name || 'A customer'}</span><span className="review-stars">{'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span></div>
+                <p>{r.comment}</p>
+                <small>{r.created_at ? new Date(r.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</small>
+              </article>
+            ))
+          )}
+        </div>
+      </section>
+
       <section className="closing-cta">
         <div className="cta-spark">✳</div>
         <div className="eyebrow">
@@ -318,6 +361,14 @@ export function HomePage({
           Order something good <span>→</span>
         </NavLink>
       </section>
+
+      {guestReviewOpen && (
+        <ReviewPopup
+          mode="guest"
+          onClose={() => setGuestReviewOpen(false)}
+          onSubmitted={() => setGuestReviewOpen(false)}
+        />
+      )}
     </>
   );
 }

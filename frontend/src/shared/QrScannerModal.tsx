@@ -30,6 +30,7 @@ function cameraError(err: unknown) {
 export function QrScannerModal({ title, description, onClose, onScan }: Props) {
   const regionId = useRef(`qr-scanner-${Math.random().toString(36).slice(2)}`);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const handledRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const onScanRef = useRef(onScan);
@@ -43,7 +44,7 @@ export function QrScannerModal({ title, description, onClose, onScan }: Props) {
     try {
       await scannerRef.current.stop();
     } catch {
-      // The scanner may not have started yet; closing it is still safe.
+      /* ignore */
     }
   }, []);
 
@@ -77,7 +78,7 @@ export function QrScannerModal({ title, description, onClose, onScan }: Props) {
       { facingMode: 'environment' },
       { fps: 12, qrbox: { width: 240, height: 240 }, aspectRatio: 1 },
       async (payload) => {
-        if (handledRef.current) return;
+        if (!mounted || handledRef.current) return;
         handledRef.current = true;
         setValidating(true);
         setError('');
@@ -97,21 +98,32 @@ export function QrScannerModal({ title, description, onClose, onScan }: Props) {
     ).catch((err) => {
       if (mounted) setError(cameraError(err));
     });
+
     return () => {
       mounted = false;
+      handledRef.current = true;
       if (scannerRef.current) {
         void stopScanner();
-        scannerRef.current.clear();
+        try { scannerRef.current.clear(); } catch { /* ignore */ }
+      }
+      // Explicitly remove the portal container from the DOM so no stale overlay remains.
+      if (containerRef.current && containerRef.current.parentNode) {
+        containerRef.current.parentNode.removeChild(containerRef.current);
       }
     };
   }, [stopScanner]);
 
+  const handleBackdropClick = () => {
+    handledRef.current = true;
+    onClose();
+  };
+
   return createPortal(
-    <div className="qr-scanner-overlay" role="dialog" aria-modal="true" aria-labelledby="qr-scanner-title">
-      <section className="qr-scanner-modal">
+    <div ref={containerRef} className="qr-scanner-overlay" role="dialog" aria-modal="true" aria-labelledby="qr-scanner-title" onClick={handleBackdropClick}>
+      <section className="qr-scanner-modal" onClick={(e) => e.stopPropagation()}>
         <div className="qr-scanner-head">
           <div><span><Camera size={15} /> QR CONFIRMATION</span><h2 id="qr-scanner-title">{title}</h2><p>{description}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close QR scanner"><X size={18} /></button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Close QR scanner"><X size={18} /></button>
         </div>
         <div id={regionId.current} className="qr-scanner-view" />
         {validating && <p className="qr-scanner-status">Validating QR code...</p>}

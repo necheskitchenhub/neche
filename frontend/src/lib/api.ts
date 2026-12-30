@@ -88,7 +88,8 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     },
   });
   if (response.status === 401) {
-    clearAuth();
+    // Do not auto-log out: users stay logged in until they explicitly log out.
+    // Only dispatch the expiry event so individual components can react if needed.
     window.dispatchEvent(new CustomEvent('neche-auth-expired'));
   }
   if (!response.ok) {
@@ -126,6 +127,8 @@ export type ApiOrder = {
   payment_status?: string; tracking_code?: string; order_date?: string; created_at?: string;
   prep_minutes?: number | null; estimated_ready_at?: string | null;
   qr_code?: string; qr_expires_at?: string; qr_confirmed_at?: string;
+  accepted_by?: string | null; accepted_at?: string | null;
+  reviewed?: boolean;
 };
 export type OrderEvent = { id: string; status: string; previous_status?: string | null; actor_name?: string | null; actor_role?: string | null; note?: string | null; created_at: string };
 export type ApiNotification = { id: string; title: string; message: string; recipient_role: string; recipient_user_id?: string | null; event_type?: string; link?: string; entity_type?: string; entity_id?: string; read_at?: string | null; created_at?: string };
@@ -202,6 +205,8 @@ export function mapApiOrder(o: ApiOrder) {
     discount: Number(o.discount) || 0,
     prep_minutes: o.prep_minutes ?? null,
     estimated_ready_at: o.estimated_ready_at ?? null,
+    accepted_by: o.accepted_by ?? null,
+    accepted_at: o.accepted_at ?? null,
   };
 }
 export function resolveImageUrl(url?: string): string {
@@ -306,6 +311,7 @@ export const ordersApi = {
   updateEta: (id: string, body: { prep_minutes?: number; add_minutes?: number; note?: string }) =>
     patch<ApiOrder>(`/orders/${id}/eta`, body),
   confirmQr: (id: string, qrPayload: string) => post<{ confirmed: boolean; order: ApiOrder }>(`/orders/${id}/confirm-qr`, { qr_payload: qrPayload }),
+  notifications: () => get<ApiOrder[]>(`/orders/notifications`),
   track: (code?: string, phone?: string) => {
     const qs = new URLSearchParams();
     if (code) qs.set('code', code);
@@ -343,6 +349,18 @@ export const campaignsApi = {
   create: (body: Record<string, unknown>) => post<{ campaign: Record<string, unknown>; delivery: string; note?: string; duplicate?: boolean }>('/campaigns', body),
   retry: (id: string) => post<{ campaign: Record<string, unknown>; delivery: string; note?: string }>(`/campaigns/${id}/retry`, {}),
   setStatus: (id: string, status: string) => patch<Record<string, unknown>>(`/campaigns/${id}/status`, { status }),
+};
+export const reviewsApi = {
+  submit: (body: Record<string, unknown>) => post<{ review: Record<string, unknown> }>('/reviews', body),
+  list: (params: { limit?: number; offset?: number } = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => [k, String(v)] as [string, string])
+    ).toString();
+    return get<{ reviews: Record<string, unknown>[] }>(`/reviews${qs ? `?${qs}` : ''}`);
+  },
+  delete: (id: string) => del<void>(`/reviews/${id}`),
 };
 export const customersApi = {
   list: () => get<{ customers: Record<string, unknown>[]; orderAggregates: Record<string, unknown>[] }>('/customers'),

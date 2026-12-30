@@ -1,7 +1,7 @@
 import { pool } from '../config/db.js';
 
-const VALUE_PATCH_COLUMNS = new Set(['rider_id', 'rider_name', 'cancelled_by', 'cancelled_reason', 'prep_minutes', 'estimated_ready_at']);
-const TIMESTAMP_PATCH_COLUMNS = new Set(['claimed_at', 'picked_up_at', 'delivered_at', 'completed_at', 'cancelled_at']);
+const VALUE_PATCH_COLUMNS = new Set(['rider_id', 'rider_name', 'cancelled_by', 'cancelled_reason', 'prep_minutes', 'estimated_ready_at', 'accepted_by']);
+const TIMESTAMP_PATCH_COLUMNS = new Set(['claimed_at', 'picked_up_at', 'delivered_at', 'completed_at', 'cancelled_at', 'accepted_at']);
 
 export const orderModel = {
   async list({ date = null, dateFrom = null, dateTo = null, status = null, outlet = null, paymentStatus = null, excludeChannel = null, limit, offset }) {

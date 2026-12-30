@@ -1,19 +1,32 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, PackageCheck, ShoppingBag, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, PackageCheck, ShoppingBag, Sparkles, Star, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/AuthContext';
-import { customersApi } from '../../lib/api';
+import { customersApi, reviewsApi } from '../../lib/api';
+import { ReviewPopup } from '../../shared/ReviewPopup';
+
+const money = (n: number) => '₦' + Number(n).toLocaleString('en-NG');
 
 export function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewOpen, setReviewOpen] = useState(false);
   useEffect(() => {
-    if (user?.id) customersApi.me().then(setData).catch(() => {});
+    if (user?.id) {
+      Promise.all([customersApi.me(), reviewsApi.list()])
+        .then(([customerData, reviewData]) => {
+          setData(customerData);
+          setReviews(reviewData.reviews || []);
+        })
+        .catch(() => {});
+    }
   }, [user?.id]);
   if (!user) return <p style={{ padding: 24 }}>Please log in.</p>;
   const orders = data?.orders || [];
   const customer = data?.customer || {};
+  const handleReview = () => { setReviewOpen(true); };
   return (
     <section className="customer-account-page">
       <header className="customer-account-hero">
@@ -82,6 +95,42 @@ export function DashboardPage() {
       </div>
       {orders.length > 0 && (
         <Link className="primary-btn" to="/menu" style={{ display: 'block', margin: '20px auto', maxWidth: 'fit-content', textDecoration: 'none' }}>View Menu <ArrowRight size={15} /></Link>
+      )}
+
+      <section className="customer-reviews-section">
+        <div className="customer-reviews-header">
+          <div>
+            <span>CUSTOMER REVIEWS</span>
+            <h2>What our customers say</h2>
+          </div>
+          <button className="text-link" onClick={handleReview}>
+            <Plus size={14} /> Drop a review
+          </button>
+        </div>
+        <div className="customer-reviews-grid">
+          {reviews.length === 0 ? (
+            <div className="reviews-empty">
+              <Star size={24} />
+              <p>No reviews yet. Be the first to share your experience.</p>
+            </div>
+          ) : (
+            [...reviews.slice(0, 6), ...reviews.slice(0, 6)].map((r: any, i: number) => (
+              <article key={`${r.id}-${i}`} className="customer-review-card">
+                <div><span>{r.customer_name || 'A customer'}</span><span className="review-stars">{'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span></div>
+                <p>{r.comment}</p>
+                <small>{new Date(r.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</small>
+              </article>
+            ))
+          )}
+        </div>
+      </section>
+
+      {reviewOpen && (
+        <ReviewPopup
+          mode="guest"
+          onClose={() => setReviewOpen(false)}
+          onSubmitted={() => { setReviewOpen(false); reviewsApi.list().then((d) => setReviews(d.reviews || [])); }}
+        />
       )}
     </section>
   );

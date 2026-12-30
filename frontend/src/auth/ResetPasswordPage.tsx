@@ -78,7 +78,7 @@ export function ResetPasswordPage() {
             {submitting ? 'Sending…' : token ? 'Update password' : 'Send reset link'} <ArrowRight size={16} />
           </button>
         </form>
-        <button className="outline-btn" style={{ marginTop: 10 }} onClick={() => navigate(done ? '/login' : '/')}>{done ? 'Go to sign in →' : '← Back to the kitchen'}</button>
+        <button className="outline-btn" style={{ marginTop: 10 }} onClick={() => navigate('/login')}>{done ? 'Go to sign in →' : '← Back to sign in'}</button>
       </main>
     </div>
   );

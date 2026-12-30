@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { pool } from '../config/db.js';
 import { orderModel } from '../models/orderModel.js';
 import { outletModel } from '../models/outletModel.js';
 import { notificationModel } from '../models/notificationModel.js';
@@ -72,6 +73,27 @@ export async function listOrders(req, res) {
     offset,
   });
   return res.json(rows.map(publicOrder));
+}
+
+export async function listNewOrders(req, res) {
+  // Returns orders in 'New' status created within the last 30 minutes.
+  // Chefs see only orders for their assigned outlet; boss/super-admin see all.
+  const assignedOutlet = req.user.role === 'chef' ? cleanString(req.user.outlet_name || '', 120) : '';
+  if (req.user.role === 'chef' && !assignedOutlet) return res.json([]);
+  const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const rows = await orderModel.list({
+    status: 'New',
+    outlet: assignedOutlet || null,
+    excludeChannel: req.user.role === 'chef' ? 'POS' : null,
+    limit: 50,
+    offset: 0,
+  });
+  // Filter by created_at within last 30 min (orderModel.list doesn't filter by created_at window directly).
+  const recent = rows.filter((o) => {
+    const created = o.created_at || o.order_date;
+    return created ? new Date(created).getTime() >= new Date(cutoff).getTime() : false;
+  });
+  return res.json(recent.map(publicOrder));
 }
 
 export async function trackOrder(req, res) {
@@ -329,6 +351,10 @@ export async function setOrderStatus(req, res) {
       patch.prep_minutes = prepMinutes;
       patch.estimated_ready_at = new Date(Date.now() + prepMinutes * 60 * 1000);
     }
+    if (status === 'Preparing' && previousStatus === 'New') {
+      patch.accepted_by = req.user.sub;
+      patch.accepted_at = true;
+    }
     if (status === 'Assigned') {
       patch.rider_id = req.user.sub;
       patch.rider_name = req.user.name || '';
@@ -461,4 +487,64 @@ export async function updateOrderEta(req, res) {
   if (!updated) throw conflict('Order is no longer in Preparing status');
   await audit(req, 'order.eta_update', 'order', order.id);
   return res.json(publicOrder(updated));
+}
+
+/**
+ * Automatically cancel New orders that have not been accepted within 24 hours.
+ * Runs server-side only (not exposed via HTTP). Transitions each eligible order
+ * to Cancelled with actor_role='system', records order_events + audit_logs,
+ * and notifies the customer by email.
+ */
+export async function cancelStaleOrders(options = {}) {
+  const { dryRun = false } = options;
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const stale = await pool.query(
+    `SELECT id, tracking_code, customer_name, customer_email, outlet_name, created_at
+     FROM orders
+     WHERE status='New' AND created_at < $1
+     ORDER BY created_at ASC`,
+    [cutoff]
+  );
+  if (!stale.rowCount) return { cancelled: 0, skipped: 0 };
+
+  let cancelled = 0;
+  let skipped = 0;
+  const systemReq = {
+    user: { sub: null, role: 'system', name: 'System' },
+    originalUrl: '/system/cancel-stale-orders',
+    method: 'POST',
+  };
+
+  for (const order of stale.rows) {
+    if (dryRun) {
+      skipped++;
+      continue;
+    }
+    try {
+      const updated = await orderModel.transition({
+        orderId: order.id,
+        expectedStatus: 'New',
+        status: 'Cancelled',
+        actorRole: 'system',
+        actorId: null,
+        actorName: 'System',
+        note: 'Auto-cancelled: not accepted within 24 hours',
+        patch: {
+          cancelled_by: null,
+          cancelled_reason: 'Auto-cancelled: not accepted within 24 hours',
+        },
+      });
+      if (updated) {
+        await audit(systemReq, 'order.auto_cancel', 'order', order.id).catch(() => {});
+        notifyOrderStatusEmail(updated);
+        cancelled++;
+      } else {
+        skipped++;
+      }
+    } catch (err) {
+      console.error(`[auto-cancel] failed for order ${order.id}:`, err.message);
+      skipped++;
+    }
+  }
+  return { cancelled, skipped };
 }

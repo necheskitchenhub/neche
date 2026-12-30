@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Clock3, Printer, Activity, ChefHat, PackageCheck, ClipboardList, X } from 'lucide-react';
 import type { Order } from '../../../../types/admin';
 import { ordersApi } from '../../../../lib/api';
 import { QrScannerModal } from '../../../../shared/QrScannerModal';
+import { useAuth } from '../../../../lib/AuthContext';
+import { announceOrderCycle } from '../../../../lib/alarm';
 
 const money = (n: number) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
 const statusClass = (s?: string) => String(s || 'new').toLowerCase().replace(/ /g, '-');
@@ -43,11 +45,79 @@ export function ChefPortal({
   const [customMinutes, setCustomMinutes] = useState<string>('');
   const [etaSaving, setEtaSaving] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const cycleTimerRef = useRef<number | null>(null);
+  const notifiedNewOrderRef = useRef<Set<string>>(new Set());
+  const { user } = useAuth();
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // ETA-passed alarm: rings repeatedly until the chef sends the order to dispatch.
+  useEffect(() => {
+    const chefId = user?.id;
+    const cycleDueOrders = () =>
+      orders
+        .filter((o) => o.status === 'Preparing' && o.estimated_ready_at && o.accepted_by === chefId)
+        .filter((o) => new Date(o.estimated_ready_at!).getTime() <= Date.now())
+        .map((o) => o.tracking_code || o.id)
+        .filter(Boolean);
+
+    if (cycleTimerRef.current) {
+      window.clearInterval(cycleTimerRef.current);
+      cycleTimerRef.current = null;
+    }
+
+    const runCycle = async () => {
+      const codes = cycleDueOrders();
+      if (codes.length > 0) {
+        await announceOrderCycle(codes);
+      }
+    };
+    runCycle();
+    cycleTimerRef.current = window.setInterval(runCycle, 5000);
+
+    return () => {
+      if (cycleTimerRef.current) {
+        window.clearInterval(cycleTimerRef.current);
+        cycleTimerRef.current = null;
+      }
+    };
+  }, [orders, nowMs, user?.id]);
+
+  // New-order alarm: poll for orders that just came in and ring once per new order.
+  useEffect(() => {
+    const chefId = user?.id;
+    if (!chefId) return;
+
+    let cancelled = false;
+    let timer: number | null = null;
+
+    const poll = async () => {
+      try {
+        const rows = await ordersApi.notifications();
+        const newOrders = rows.filter((o) => o.status === 'New');
+        const due: string[] = [];
+        for (const o of newOrders) {
+          const key = o.id || o.tracking_code || '';
+          if (!key || notifiedNewOrderRef.current.has(key)) continue;
+          notifiedNewOrderRef.current.add(key);
+          due.push(o.tracking_code || o.id);
+        }
+        if (due.length > 0) {
+          await announceOrderCycle(due);
+        }
+      } catch {
+        /* poll failures are silent — the kitchen UI still works offline */
+      }
+    };
+
+    poll();
+    timer = window.setInterval(poll, 5000);
+
+    return () => { cancelled = true; if (timer) window.clearInterval(timer); };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!etaModal) return;

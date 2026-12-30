@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
-import { customersApi, formatOrderItems } from '../../lib/api';
+import { customersApi, formatOrderItems, reviewsApi } from '../../lib/api';
 import type { ApiOrder } from '../../lib/api';
-import { ArrowRight, CalendarDays, LoaderCircle, MapPin, PackageCheck, ReceiptText, ShoppingBag } from 'lucide-react';
+import { ArrowRight, CalendarDays, LoaderCircle, MapPin, PackageCheck, ReceiptText, ShoppingBag, Star } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { ReviewPopup } from '../../shared/ReviewPopup';
+
+const money = (n: number) => '₦' + Number(n).toLocaleString('en-NG');
 
 export function OrdersPage() {
   const { user } = useAuth();
@@ -11,17 +14,37 @@ export function OrdersPage() {
   const [orders, setOrders] = useState<ApiOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOrderId, setReviewOrderId] = useState<string | null>(null);
+  const [reviewTrackingCode, setReviewTrackingCode] = useState<string | null>(null);
+  const [reviewedOrderIds, setReviewedOrderIds] = useState<Set<string>>(new Set());
   useEffect(() => {
     if (!user?.id) return;
     setLoading(true);
     setError('');
-    customersApi.me()
-      .then((data) => setOrders(data.orders || []))
+    Promise.all([customersApi.me(), reviewsApi.list()])
+      .then(([data, reviewData]) => {
+        const orderList = data.orders || [];
+        const reviewOrderIds = new Set((reviewData.reviews || []).map((r: Record<string, unknown>) => String(r.order_id)));
+        setOrders(orderList);
+        setReviewedOrderIds(reviewOrderIds);
+      })
       .catch(() => setError('We could not load your orders. Please refresh and try again.'))
       .finally(() => setLoading(false));
   }, [user?.id]);
   if (!user) return <p style={{ padding: 24 }}>Please log in.</p>;
   const activeOrders = orders.filter((order) => !['Delivered', 'Completed', 'Cancelled'].includes(order.status)).length;
+  const handleReview = (order: ApiOrder) => {
+    setReviewOrderId(order.id);
+    setReviewTrackingCode(order.tracking_code || order.id);
+    setReviewOpen(true);
+  };
+  const handleReviewSubmitted = () => {
+    setReviewOpen(false);
+    setReviewOrderId(null);
+    setReviewTrackingCode(null);
+    if (reviewOrderId) setReviewedOrderIds((prev) => new Set([...prev, reviewOrderId]));
+  };
   return (
     <section className="customer-account-page">
       <header className="customer-orders-header">
@@ -59,6 +82,8 @@ export function OrdersPage() {
           </div>
         ) : orders.map((order) => {
           const orderDate = order.created_at || order.order_date;
+          const alreadyReviewed = reviewedOrderIds.has(order.id);
+          const canReview = order.status === 'Completed' && !alreadyReviewed;
           return (
             <article className="customer-order-card" key={order.id}>
               <div className="customer-order-card-top">
@@ -102,10 +127,28 @@ export function OrdersPage() {
               <button className="customer-order-track" onClick={() => navigate(`/tracking?code=${order.tracking_code || order.id}`)}>
                 Track this order <ArrowRight size={15} />
               </button>
+              {canReview && (
+                <button type="button" className="customer-order-track" onClick={() => handleReview(order)} style={{ marginTop: 8, background: '#f5f2e6', color: '#7a5a00', borderColor: '#e4d6a3' }}>
+                  <Star size={14} /> Drop a review
+                </button>
+              )}
+              {alreadyReviewed && (
+                <span style={{ marginTop: 8, fontSize: 11, color: '#4a5f54' }}>✓ Review posted</span>
+              )}
             </article>
           );
         })}
       </div>
+
+      {reviewOpen && (
+        <ReviewPopup
+          mode="logged-in"
+          orderId={reviewOrderId || undefined}
+          trackingCode={reviewTrackingCode || undefined}
+          onClose={() => setReviewOpen(false)}
+          onSubmitted={handleReviewSubmitted}
+        />
+      )}
     </section>
   );
 }

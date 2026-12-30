@@ -25,6 +25,7 @@ import paymentsRoutes from './routes/payments.js';
 import uploadsRoutes, { uploadsRoot } from './routes/uploads.js';
 import whatsappRoutes from './routes/whatsapp.js';
 import cartRoutes from './routes/cart.js';
+import reviewsRoutes from './routes/reviews.js';
 
 function isAllowedOrigin(origin) {
   if (!origin) return true;
@@ -178,6 +179,7 @@ app.use('/api/inventory', inventoryRoutes);
   app.use('/api', settingsRoutes);
   app.use('/api/payments', rateLimitPayments, paymentsRoutes);
   app.use('/api/uploads', uploadsRoutes);
+  app.use('/api', reviewsRoutes);
 
   app.use('/api', notFoundHandler);
   app.use(errorHandler);

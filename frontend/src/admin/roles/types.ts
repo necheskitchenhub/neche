@@ -12,6 +12,7 @@ export type PortalPageKey =
   | 'customers'
   | 'loyalty'
   | 'feedback'
+  | 'reviews'
   | 'campaigns'
   | 'menu'
   | 'outlets'
