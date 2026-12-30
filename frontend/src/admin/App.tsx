@@ -57,6 +57,7 @@ import { CustomersPage } from './pages/Customers';
 import { LoyaltyPage } from './pages/Loyalty';
 import { FeedbackPage } from './pages/Feedback';
 import { ReviewsPage } from './pages/Reviews';
+import { SupportAdminPage } from './pages/SupportAdmin';
 import { CampaignsPage } from './pages/Campaigns';
 import { MenuPage } from './pages/Menu';
 import { OutletsPage } from './pages/Outlets';
@@ -517,6 +518,7 @@ export function AdminApp() {
     loyalty: <LoyaltyPage flash={flash} />,
     feedback: <FeedbackPage flash={flash} />,
     reviews: <ReviewsPage flash={flash} canDelete={portal?.key === 'super-admin'} />,
+    support: <SupportAdminPage flash={flash} />,
     campaigns: <CampaignsPage flash={flash} />,
     menu: <MenuPage setMenuItems={setEditableMenuItems} category={category} setCategory={setCategory} money={money} flash={flash} />,
     content: <ContentStudioPage flash={flash} />,

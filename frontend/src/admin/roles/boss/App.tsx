@@ -10,6 +10,7 @@ import {
   Box,
   ClipboardList,
   Star,
+  Headphones,
 } from 'lucide-react';
 import { BossPortal } from './pages/Overview';
 import { InventoryPage } from '../../pages/Inventory';
@@ -32,6 +33,7 @@ export const bossPortal: PortalConfig = {
     { label: 'Outlets', path: 'outlets', page: 'outlets', icon: Store },
     { label: 'Payments', path: 'payments', page: 'payments', icon: CreditCard },
     { label: 'Reviews', path: 'reviews', page: 'reviews', icon: Star },
+    { label: 'Customer support', path: 'support', page: 'support', icon: Headphones },
     { label: 'Reports', path: 'reports', page: 'reports', icon: TrendingUp },
   ],
 };

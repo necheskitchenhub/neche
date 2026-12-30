@@ -28,6 +28,7 @@ export type PortalPageKey =
   | 'notifications'
   | 'profile'
   | 'payments'
+  | 'support'
   | 'audit';
 
 export type PortalNavigationItem = {

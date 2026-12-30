@@ -36,6 +36,7 @@ export const superAdminPortal: PortalConfig = {
     { label: 'Loyalty', path: 'loyalty', page: 'loyalty', icon: Gift },
     { label: 'Feedback', path: 'feedback', page: 'feedback', icon: MessageCircle },
     { label: 'Reviews', path: 'reviews', page: 'reviews', icon: Star },
+    { label: 'Customer support', path: 'support', page: 'support', icon: MessageCircle },
     { label: 'Campaigns', path: 'campaigns', page: 'campaigns', icon: Send },
     { label: 'Menu & products', path: 'menu', page: 'menu', icon: Utensils },
     { label: 'Outlets', path: 'outlets', page: 'outlets', icon: Store },

@@ -145,6 +145,23 @@ export function CustomerApp() {
   const [storeSelected, setStoreSelected] = useState(false);
   const [outletMenu, setOutletMenu] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileMenu) return;
+    const handler = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node;
+      if (navRef.current && !navRef.current.contains(target)) {
+        setMobileMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    document.addEventListener('touchstart', handler);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('touchstart', handler);
+    };
+  }, [mobileMenu]);
   const [accountOpen, setAccountOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -530,7 +547,7 @@ export function CustomerApp() {
             <small>GOOD FOOD. GOOD MOOD.</small>
           </span>
         </a>
-        <nav className={mobileMenu ? 'nav nav-open' : 'nav'}>
+        <nav ref={navRef} className={mobileMenu ? 'nav nav-open' : 'nav'}>
           {!user && (
             <>
               <NavLink to="/menu" onClick={() => setMobileMenu(false)} end>
