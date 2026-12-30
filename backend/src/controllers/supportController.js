@@ -42,6 +42,7 @@ export const getTicket = asyncHandler(async (req, res) => {
   if (!isAdmin && t.customer_id !== req.user?.sub) return res.status(403).json({ error: 'Forbidden' });
   const includeInternal = isAdmin;
   const messages = await supportModel.listMessages(t.id, includeInternal);
+  await supportModel.markRead(t.id, isAdmin ? 'admin' : 'customer');
   res.json({ ticket: t, messages });
 });
 

@@ -7,8 +7,22 @@ export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
   const [selected, setSelected] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
 
-  const load = () => supportApi.list().then((r: any) => setTickets(Array.isArray(r) ? r : r?.tickets || [])).catch(() => flash('Failed to load tickets'));
+  const load = () => supportApi.list().then((r: any) => {
+    const list = Array.isArray(r) ? r : r?.tickets || [];
+    setTickets(list);
+    if (list.some((t: any) => t.admin_unread)) {
+      try {
+        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = 880; gain.gain.value = 0.1;
+        osc.start(); osc.stop(ctx.currentTime + 0.2);
+      } catch { /* ignore */ }
+    }
+  }).catch(() => flash('Failed to load tickets'));
   useEffect(() => { load(); }, []);
 
   const open = async (t: any) => {
@@ -18,11 +32,16 @@ export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
   };
 
   const send = async () => {
-    if (!reply.trim() || !selected) return;
-    await supportApi.reply(String(selected.id), reply.trim());
-    const d: any = await supportApi.get(String(selected.id));
-    setMessages(d.messages || []);
-    setReply('');
+    if (!reply.trim() || !selected || sending) return;
+    setSending(true);
+    try {
+      await supportApi.reply(String(selected.id), reply.trim());
+      const d: any = await supportApi.get(String(selected.id));
+      setMessages(d.messages || []);
+      setReply('');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -38,7 +57,7 @@ export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
           <thead><tr><th>Ticket</th><th>Customer</th><th>Subject</th><th>Category</th><th>Status</th><th>Priority</th><th>Action</th></tr></thead>
           <tbody>
             {tickets.map((t) => (
-              <tr key={t.id}>
+              <tr key={t.id} style={{ background: t.admin_unread ? '#fff' : '#E9F5EE' }}>
                 <td>{t.ticket_ref}</td>
                 <td>{t.customer_name}</td>
                 <td>{t.subject}</td>

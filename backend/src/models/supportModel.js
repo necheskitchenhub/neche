@@ -6,8 +6,8 @@ export const supportModel = {
   async createTicket(data) {
     const ref = genRef();
     const q = await pool.query(
-      `INSERT INTO support_tickets(ticket_ref, customer_id, customer_name, customer_email, customer_phone, subject, category, description, order_id, order_number, outlet_id, outlet_name, priority)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      `INSERT INTO support_tickets(ticket_ref, customer_id, customer_name, customer_email, customer_phone, subject, category, description, order_id, order_number, outlet_id, outlet_name, priority, admin_unread)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,TRUE) RETURNING *`,
       [ref, data.customerId||null, data.customerName||null, data.customerEmail||null, data.customerPhone||null, data.subject, data.category, data.description, data.orderId||null, data.orderNumber||null, data.outletId||null, data.outletName||null, data.priority||'normal']
     );
     return q.rows[0];
@@ -48,7 +48,11 @@ export const supportModel = {
       `INSERT INTO support_messages(ticket_id, sender_type, sender_id, sender_name, body, is_internal) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
       [ticketId, senderType, senderId||null, senderName||null, body, isInternal]
     );
-    await pool.query('UPDATE support_tickets SET last_response_at=NOW(), updated_at=NOW() WHERE id=$1', [ticketId]);
+    if (senderType === 'customer') {
+      await pool.query('UPDATE support_tickets SET admin_unread=TRUE, customer_unread=FALSE, last_response_at=NOW(), updated_at=NOW() WHERE id=$1', [ticketId]);
+    } else {
+      await pool.query('UPDATE support_tickets SET customer_unread=TRUE, admin_unread=FALSE, last_response_at=NOW(), updated_at=NOW() WHERE id=$1', [ticketId]);
+    }
     return q.rows[0];
   },
   async listMessages(ticketId, includeInternal=false) {
@@ -57,6 +61,13 @@ export const supportModel = {
       [ticketId]
     );
     return q.rows;
+  },
+  async markRead(id, role) {
+    if (role === 'customer') {
+      await pool.query('UPDATE support_tickets SET customer_unread=FALSE, updated_at=NOW() WHERE id=$1', [id]);
+    } else {
+      await pool.query('UPDATE support_tickets SET admin_unread=FALSE, updated_at=NOW() WHERE id=$1', [id]);
+    }
   },
   async stats() {
     const q = await pool.query(

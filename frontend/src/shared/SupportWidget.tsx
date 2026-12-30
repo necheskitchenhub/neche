@@ -16,6 +16,7 @@ export function SupportWidget() {
   const [ticket, setTicket] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
   const [tickets, setTickets] = useState<any[]>([]);
 
   useEffect(() => {
@@ -40,11 +41,16 @@ export function SupportWidget() {
   };
 
   const sendReply = async () => {
-    if (!reply.trim() || !ticket) return;
-    await supportApi.reply(String(ticket.id), reply.trim());
-    const d = await supportApi.get(String(ticket.id));
-    setMessages((d as any).messages || []);
-    setReply('');
+    if (!reply.trim() || !ticket || sending) return;
+    setSending(true);
+    try {
+      await supportApi.reply(String(ticket.id), reply.trim());
+      const d = await supportApi.get(String(ticket.id));
+      setMessages((d as any).messages || []);
+      setReply('');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
