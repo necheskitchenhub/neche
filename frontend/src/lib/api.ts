@@ -362,6 +362,23 @@ export const reviewsApi = {
   },
   delete: (id: string) => del<void>(`/reviews/${id}`),
 };
+export const supportApi = {
+  create: (body: Record<string, unknown>) => post<Record<string, unknown>>('/support/tickets', body),
+  list: (params: { status?: string; priority?: string; category?: string; search?: string; limit?: number; offset?: number } = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => [k, String(v)] as [string, string])
+    ).toString();
+    return get<Record<string, unknown>[]>(`/support/tickets${qs ? `?${qs}` : ''}`);
+  },
+  get: (id: string) => get<{ ticket: Record<string, unknown>; messages: Record<string, unknown>[] }>(`/support/tickets/${id}`),
+  reply: (id: string, body: string) => post<Record<string, unknown>>(`/support/tickets/${id}/reply`, { body }),
+  note: (id: string, body: string) => post<Record<string, unknown>>(`/support/tickets/${id}/notes`, { body }),
+  setStatus: (id: string, status: string) => patch<Record<string, unknown>>(`/support/tickets/${id}/status`, { status }),
+  setPriority: (id: string, priority: string) => patch<Record<string, unknown>>(`/support/tickets/${id}/priority`, { priority }),
+  stats: () => get<Record<string, unknown>>('/support/tickets/stats'),
+};
 export const customersApi = {
   list: () => get<{ customers: Record<string, unknown>[]; orderAggregates: Record<string, unknown>[] }>('/customers'),
   me: () => get<{ customer: Record<string, unknown>; orders: ApiOrder[] }>('/customers/me'),

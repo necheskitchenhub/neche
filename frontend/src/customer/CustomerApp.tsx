@@ -31,6 +31,7 @@ import { useAuth } from '../lib/AuthContext';
 import { ReviewPopup } from '../shared/ReviewPopup';
 import { WhatsAppJoinPopup, useWhatsAppPopup } from '../shared/WhatsAppJoinPopup';
 import { OnboardingGuide, useOnboarding } from '../shared/OnboardingGuide';
+import { SupportWidget } from '../shared/SupportWidget';
 
 const foods: Food[] = [
   {
@@ -847,6 +848,7 @@ export function CustomerApp() {
         <WhatsAppJoinPopup onClose={() => setWhatsappOpen(false)} />
       )}
       <OnboardingGuide open={onboarding.open} onClose={onboarding.close} />
+      <SupportWidget />
     </div>
   );
 }
