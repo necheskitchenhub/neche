@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { Bell, Send } from 'lucide-react';
 import { supportApi } from '../../lib/api';
-import { Send } from 'lucide-react';
+import { notificationsApi } from '../../lib/api';
 
 export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
   const [tickets, setTickets] = useState<any[]>([]);
@@ -8,27 +9,52 @@ export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
   const [messages, setMessages] = useState<any[]>([]);
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [audioReady, setAudioReady] = useState(false);
+  const prevUnreadRef = useRef<number>(0);
 
   const load = () => supportApi.list().then((r: any) => {
     const list = Array.isArray(r) ? r : r?.tickets || [];
+    const unread = list.filter((t: any) => t.admin_unread).length;
     setTickets(list);
-    if (list.some((t: any) => t.admin_unread)) {
+    setUnreadCount(unread);
+    if (audioReady && unread > prevUnreadRef.current) {
       try {
         const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.connect(gain); gain.connect(ctx.destination);
-        osc.frequency.value = 880; gain.gain.value = 0.1;
-        osc.start(); osc.stop(ctx.currentTime + 0.2);
+        osc.frequency.value = 880; gain.gain.value = 0.15;
+        osc.start(); osc.stop(ctx.currentTime + 0.25);
       } catch { /* ignore */ }
     }
+    prevUnreadRef.current = unread;
   }).catch(() => flash('Failed to load tickets'));
-  useEffect(() => { load(); const id = setInterval(load, 15000); return () => clearInterval(id); }, []);
+
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const enableAudio = () => { setAudioReady(true); };
+    document.addEventListener('mousedown', enableAudio, { once: true });
+    document.addEventListener('touchstart', enableAudio, { once: true });
+    return () => {
+      document.removeEventListener('mousedown', enableAudio);
+      document.removeEventListener('touchstart', enableAudio);
+    };
+  }, []);
 
   const open = async (t: any) => {
     setSelected(t);
     const d: any = await supportApi.get(String(t.id));
     setMessages(d.messages || []);
+    if (t.admin_unread) {
+      try { supportApi.markRead(String(t.id)); } catch { /* ignore */ }
+      setTickets(list => list.map(x => x.id === t.id ? { ...x, admin_unread: false } : x));
+    }
   };
 
   const send = async () => {
@@ -51,6 +77,9 @@ export function SupportAdminPage({ flash }: { flash: (m: string) => void }) {
           <h1 className="admin-support-title">Customer Support</h1>
           <p className="admin-support-subtitle">Manage customer tickets and conversations</p>
         </div>
+        <button className="support-primary-action" style={{ width: 'auto', padding: '0 18px' }} onClick={() => notificationsApi.markAllRead().catch(() => {})}>
+          <Bell size={18} /> {unreadCount > 0 ? `${unreadCount} unread` : 'Notifications'}
+        </button>
       </div>
       <div className="support-table-container">
         <table className="support-table">

@@ -150,7 +150,15 @@ export async function createOrder(req, res) {
   if (error) throw badRequest(error);
   const body = req.body;
   const orderId = crypto.randomUUID();
-  const qrPayload = createOrderQrPayload(orderId);
+  const isPos = body.is_pos === true;
+  let qrPayload = null;
+  let qrTokenHash = null;
+  let qrExpiresAt = null;
+  if (!isPos) {
+    qrPayload = createOrderQrPayload(orderId);
+    qrTokenHash = hashOrderQrPayload(qrPayload);
+    qrExpiresAt = qrExpiry();
+  }
   const idempotencyKey = cleanString(body.idempotency_key || body.idempotencyKey || '', 120) || null;
   if (idempotencyKey) {
     const existing = await orderModel.findByIdempotencyKey(idempotencyKey);

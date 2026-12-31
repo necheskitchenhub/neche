@@ -1,4 +1,5 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { notificationModel } from '../models/notificationModel.js';
 import { supportModel } from '../models/supportModel.js';
 
 export const createTicket = asyncHandler(async (req, res) => {
@@ -17,6 +18,26 @@ export const createTicket = asyncHandler(async (req, res) => {
   });
   await supportModel.addMessage({ ticketId: ticket.id, senderType: 'customer', senderId: req.user?.sub || null, senderName: ticket.customer_name, body: ticket.description });
   await supportModel.addActivity({ ticketId: ticket.id, actorId: req.user?.sub, actorType: req.user?.role || 'customer', action: 'created' });
+  try {
+    await notificationModel.create({
+      title: 'New support ticket',
+      message: `${ticket.customer_name || 'Guest'} — ${ticket.subject} (${ticket.ticket_ref})`,
+      recipientRole: 'boss',
+      eventType: 'support_ticket',
+      link: `/support/tickets/${ticket.id}`,
+      entityType: 'support_ticket',
+      entityId: ticket.id,
+    });
+    await notificationModel.create({
+      title: 'New support ticket',
+      message: `${ticket.customer_name || 'Guest'} — ${ticket.subject} (${ticket.ticket_ref})`,
+      recipientRole: 'super-admin',
+      eventType: 'support_ticket',
+      link: `/support/tickets/${ticket.id}`,
+      entityType: 'support_ticket',
+      entityId: ticket.id,
+    });
+  } catch { /* notification must not block ticket creation */ }
   res.status(201).json(ticket);
 });
 
@@ -62,6 +83,28 @@ export const replyTicket = asyncHandler(async (req, res) => {
   });
   if (isAdmin && t.status === 'open') await supportModel.updateTicket(t.id, { status: 'in-progress' });
   await supportModel.addActivity({ ticketId: t.id, actorId: req.user?.sub, actorType: req.user?.role || 'customer', action: 'reply' });
+  if (!isAdmin) {
+    try {
+      await notificationModel.create({
+        title: 'New support message',
+        message: `${t.customer_name} replied to ${t.ticket_ref}: ${t.subject}`,
+        recipientRole: 'boss',
+        eventType: 'support_message',
+        link: `/support/tickets/${t.id}`,
+        entityType: 'support_ticket',
+        entityId: t.id,
+      });
+      await notificationModel.create({
+        title: 'New support message',
+        message: `${t.customer_name} replied to ${t.ticket_ref}: ${t.subject}`,
+        recipientRole: 'super-admin',
+        eventType: 'support_message',
+        link: `/support/tickets/${t.id}`,
+        entityType: 'support_ticket',
+        entityId: t.id,
+      });
+    } catch { /* notification must not block reply */ }
+  }
   res.status(201).json(msg);
 });
 
@@ -96,4 +139,10 @@ export const updatePriority = asyncHandler(async (req, res) => {
 export const getStats = asyncHandler(async (_req, res) => {
   const s = await supportModel.stats();
   res.json(s);
+});
+
+export const markRead = asyncHandler(async (req, res) => {
+  const role = req.user?.role === 'customer' ? 'customer' : 'admin';
+  await supportModel.markRead(Number(req.params.id), role);
+  res.json({ ok: true });
 });

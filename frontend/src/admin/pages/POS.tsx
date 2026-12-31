@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Search, X, ShoppingBag, Printer, CheckCircle2, Minus, Plus } from 'lucide-react';
+import { ArrowRight, Search, X, ShoppingBag, Printer, CheckCircle2, Minus, Plus, Phone, CreditCard, Store } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { MenuItem, Order } from '../../types/admin';
 
-type PosReceipt = { order: Order; paymentMethod: string; discount: number; outletName: string; reference: string };
+type PosReceipt = { order: Order; paymentMethod: string; channel: string; discount: number; outletName: string; reference: string };
 
 type PosProps = {
   menuItems: MenuItem[];
@@ -16,7 +16,7 @@ type PosProps = {
   setCart: Dispatch<SetStateAction<{ item: MenuItem; qty: number }[]>>;
   customerName: string;
   setCustomerName: (v: string) => void;
-  createOrder: (opts?: { outletName?: string; discount?: number; paymentMethod?: string; customerName?: string; stayOnPos?: boolean }) => Promise<PosReceipt | null>;
+  createOrder: (opts?: { outletName?: string; discount?: number; paymentMethod?: string; channel?: string; customerName?: string; customerPhone?: string; stayOnPos?: boolean }) => Promise<PosReceipt | null>;
   cartTotal: number;
   money: (n: number) => string;
   outletNames?: string[];
@@ -24,12 +24,15 @@ type PosProps = {
 };
 
 const PAYMENT_METHODS = ['Cash & carry', 'Card (POS terminal)', 'Bank transfer'];
+const ORDER_CHANNELS = ['Walk-in', 'Glovo', 'Heyfood', 'Other food apps'];
 
 export function PosPage({ menuItems, category, setCategory, query, setQuery, cart, addToCart, setCart, customerName, setCustomerName, createOrder, cartTotal, money, outletNames = [], flash }: PosProps) {
   const available = useMemo(() => menuItems.filter((m) => m.available !== false), [menuItems]);
   const categories = useMemo(() => ['All', ...Array.from(new Set(available.map((m) => m.category).filter(Boolean)))], [available]);
   const [outletName, setOutletName] = useState(outletNames[0] || 'UI Main Gate');
   const [paymentMethod, setPaymentMethod] = useState('Cash & carry');
+  const [channel, setChannel] = useState('Walk-in');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [discount, setDiscount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
@@ -46,7 +49,9 @@ export function PosPage({ menuItems, category, setCategory, query, setQuery, car
         outletName: outletName || outletNames[0] || 'UI Main Gate',
         discount: discountNum,
         paymentMethod,
+        channel,
         customerName: customerName || undefined,
+        customerPhone: customerPhone || undefined,
         stayOnPos: true,
       });
       if (result) {
@@ -115,7 +120,9 @@ export function PosPage({ menuItems, category, setCategory, query, setQuery, car
             <div className="chef-pos-fields">
               <label><span>Outlet</span><select value={outletName} onChange={(e) => setOutletName(e.target.value)}>{(outletNames.length ? outletNames : ['UI Main Gate', 'UI Second Gate']).map((o) => <option key={o}>{o}</option>)}</select></label>
               <label><span>Customer name <small>optional</small></span><input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="Walk-in customer" /></label>
+              <label><span><Phone size={14} /> Customer phone</span><input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="08012345678" /></label>
               <label><span>Payment method</span><select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select></label>
+              <label><span><Store size={14} /> Order source</span><select value={channel} onChange={(e) => setChannel(e.target.value)}>{ORDER_CHANNELS.map((c) => <option key={c}>{c}</option>)}</select></label>
               <label><span>Discount <small>₦</small></span><input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" /></label>
             </div>
             <div className="chef-pos-drawer-items">
@@ -139,12 +146,17 @@ export function PosPage({ menuItems, category, setCategory, query, setQuery, car
           <section className="chef-pos-receipt" id="pos-receipt">
             <span className="chef-pos-receipt-icon"><CheckCircle2 size={26} /></span>
             <span>SALE COMPLETE</span>
-            <h3>Payment recorded</h3>
-            <p>{receipt.order.tracking_code || receipt.order.id} · {receipt.outletName}</p>
+            <h3>POS Receipt</h3>
+            <div className="chef-pos-receipt-meta">
+              <div><span>Ref</span><b>{receipt.reference}</b></div>
+              <div><span>Outlet</span><b>{receipt.outletName}</b></div>
+              <div><span>Channel</span><b>{receipt.channel}</b></div>
+              <div><span>Payment</span><b>{receipt.paymentMethod}</b></div>
+            </div>
             <div><span>Items</span><b>{receipt.order.items}</b></div>
             {receipt.discount > 0 && <div><span>Discount</span><b>−{money(receipt.discount)}</b></div>}
-            <div><span>Payment</span><b>{receipt.paymentMethod}</b></div>
             <div className="chef-pos-receipt-total"><span>Total paid</span><strong>{money(receipt.order.total)}</strong></div>
+            <p className="chef-pos-receipt-note">Thank you for your purchase — Neche's Kitchen</p>
             <button className="chef-pos-submit" onClick={() => window.print()}><Printer size={15} /> Print receipt</button>
             <button className="chef-pos-next" onClick={() => { setReceipt(null); setCartOpen(false); flash?.('Ready for the next customer.'); }}>Done — next customer <ArrowRight size={15} /></button>
           </section>

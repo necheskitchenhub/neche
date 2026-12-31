@@ -377,6 +377,7 @@ export const supportApi = {
   note: (id: string, body: string) => post<Record<string, unknown>>(`/support/tickets/${id}/notes`, { body }),
   setStatus: (id: string, status: string) => patch<Record<string, unknown>>(`/support/tickets/${id}/status`, { status }),
   setPriority: (id: string, priority: string) => patch<Record<string, unknown>>(`/support/tickets/${id}/priority`, { priority }),
+  markRead: (id: string) => patch<Record<string, unknown>>(`/support/tickets/${id}/read`, {}),
   stats: () => get<Record<string, unknown>>('/support/tickets/stats'),
 };
 export const customersApi = {

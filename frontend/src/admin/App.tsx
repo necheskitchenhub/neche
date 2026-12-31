@@ -224,7 +224,7 @@ export function AdminApp() {
   };
 
   type PosReceipt = { order: Order; paymentMethod: string; discount: number; outletName: string; reference: string };
-  const createOrder = async (opts: { outletName?: string; discount?: number; paymentMethod?: string; customerName?: string; stayOnPos?: boolean } = {}): Promise<PosReceipt | null> => {
+  const createOrder = async (opts: { outletName?: string; discount?: number; paymentMethod?: string; channel?: string; customerName?: string; customerPhone?: string; stayOnPos?: boolean } = {}): Promise<PosReceipt | null> => {
     if (!cart.length) {
       flash('Add at least one item to the order.');
       return null;
@@ -234,10 +234,14 @@ export function AdminApp() {
       : opts.outletName || (outlet === 'All outlets' ? 'UI Main Gate' : outlet);
     const discount = Math.max(0, Math.min(Number(opts.discount) || 0, cartTotal));
     const paymentMethod = opts.paymentMethod || 'Cash';
+    const channel = opts.channel || 'Walk-in';
+    const isPos = channel === 'Walk-in';
     try {
       const created = await ordersApi.create({
         customer_name: opts.customerName || customerName || 'Walk-in customer',
-        channel: 'POS',
+        customer_phone: opts.customerPhone || '',
+        channel,
+        is_pos: isPos,
         fulfilment: 'Pickup',
         outlet_name: activeOutlet,
         discount,

@@ -12,5 +12,6 @@ router.post('/support/tickets/:id/reply', optionalAuth, c.replyTicket);
 router.post('/support/tickets/:id/notes', requireAuth, requireRole('boss','super-admin'), c.addInternalNote);
 router.patch('/support/tickets/:id/status', requireAuth, requireRole('boss','super-admin'), c.updateStatus);
 router.patch('/support/tickets/:id/priority', requireAuth, requireRole('boss','super-admin'), c.updatePriority);
+router.patch('/support/tickets/:id/read', requireAuth, c.markRead);
 
 export default router;

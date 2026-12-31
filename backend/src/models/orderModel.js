@@ -32,10 +32,10 @@ export const orderModel = {
   },
   async create(data) {
     const q = await pool.query(
-      `INSERT INTO orders(id,customer_name,customer_phone,customer_email,customer_address,fulfilment,notes,items,total,subtotal,delivery_fee,discount,status,channel,outlet_name,outlet_id,tracking_code,idempotency_key,customer_user_id,qr_token_hash,qr_expires_at)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'New',$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+      `INSERT INTO orders(id,customer_name,customer_phone,customer_email,customer_address,fulfilment,notes,items,total,subtotal,delivery_fee,discount,status,channel,outlet_name,outlet_id,tracking_code,idempotency_key,customer_user_id,qr_token_hash,qr_expires_at,is_pos)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'New',$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
       [data.orderId, data.customerName, data.customerPhone, data.customerEmail, data.customerAddress, data.fulfilment, data.notes,
-       JSON.stringify(data.items), data.total, data.subtotal, data.deliveryFee, data.discount || 0, data.channel, data.outletName, data.outletId, data.trackingCode, data.idempotencyKey || null, data.customerUserId || null, data.qrTokenHash, data.qrExpiresAt]
+       JSON.stringify(data.items), data.total, data.subtotal, data.deliveryFee, data.discount || 0, data.channel, data.outletName, data.outletId, data.trackingCode, data.idempotencyKey || null, data.customerUserId || null, data.qrTokenHash, data.qrExpiresAt, data.isPos || false]
     );
     return q.rows[0];
   },
