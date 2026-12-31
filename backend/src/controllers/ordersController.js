@@ -218,8 +218,9 @@ export async function createOrder(req, res) {
         trackingCode: newTrackingCode(),
         idempotencyKey,
         customerUserId: req.user?.role === 'customer' ? req.user.sub : null,
-        qrTokenHash: hashOrderQrPayload(qrPayload),
-        qrExpiresAt: qrExpiry(),
+        qrTokenHash,
+        qrExpiresAt,
+        isPos,
       });
     } catch (err) {
       if (err.code !== '23505') throw err;
@@ -246,6 +247,18 @@ export async function createOrder(req, res) {
       link: 'orders',
       entityType: 'order',
       entityId: order.id,
+    });
+  } else {
+    // POS walk-in sales are paid at the counter — skip kitchen workflow
+    // and mark the order complete immediately.
+    await orderModel.transition({
+      orderId: order.id,
+      expectedStatus: 'New',
+      status: 'Completed',
+      actorRole: req.user?.role || 'staff',
+      actorId: req.user?.sub || null,
+      actorName: req.user?.name || 'Staff',
+      note: 'POS walk-in sale completed',
     });
   }
   await recordOrderCustomer({ customerName: body.customer_name, customerPhone: body.customer_phone, customerEmail: body.customer_email, customerUserId: req.user?.role === 'customer' ? req.user.sub : null, total });

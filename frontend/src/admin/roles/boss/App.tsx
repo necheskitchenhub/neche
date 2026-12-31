@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Star,
   Headphones,
+  UserRound,
 } from 'lucide-react';
 import { BossPortal } from './pages/Overview';
 import { InventoryPage } from '../../pages/Inventory';
@@ -26,6 +27,7 @@ export const bossPortal: PortalConfig = {
     { label: 'Business overview', path: '', page: 'dashboard', icon: LayoutDashboard },
     { label: 'Orders', path: 'orders', page: 'orders', icon: Package },
     { label: 'Customers', path: 'customers', page: 'customers', icon: Users },
+    { label: 'Staff records', path: 'staff', page: 'staff', icon: UserRound },
     { label: 'Campaigns', path: 'campaigns', page: 'campaigns', icon: Megaphone },
     { label: 'Menu & products', path: 'menu', page: 'menu', icon: Utensils },
     { label: 'Recipes', path: 'recipes', page: 'recipes', icon: ClipboardList },

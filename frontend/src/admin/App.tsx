@@ -58,6 +58,7 @@ import { LoyaltyPage } from './pages/Loyalty';
 import { FeedbackPage } from './pages/Feedback';
 import { ReviewsPage } from './pages/Reviews';
 import { SupportAdminPage } from './pages/SupportAdmin';
+import { StaffRecordsPage } from './pages/StaffRecords';
 import { CampaignsPage } from './pages/Campaigns';
 import { MenuPage } from './pages/Menu';
 import { OutletsPage } from './pages/Outlets';
@@ -223,7 +224,7 @@ export function AdminApp() {
     window.setTimeout(() => setNotice(''), 2600);
   };
 
-  type PosReceipt = { order: Order; paymentMethod: string; discount: number; outletName: string; reference: string };
+  type PosReceipt = { order: Order; paymentMethod: string; channel: string; discount: number; outletName: string; reference: string };
   const createOrder = async (opts: { outletName?: string; discount?: number; paymentMethod?: string; channel?: string; customerName?: string; customerPhone?: string; stayOnPos?: boolean } = {}): Promise<PosReceipt | null> => {
     if (!cart.length) {
       flash('Add at least one item to the order.');
@@ -263,7 +264,7 @@ export function AdminApp() {
         navigate(`/admin/${portal?.key ?? user?.role ?? 'super-admin'}/orders`);
       }
       flash('Order ' + (mapped.tracking_code || mapped.id) + ' created successfully.');
-      return { order: mapped, paymentMethod, discount, outletName: activeOutlet, reference };
+      return { order: mapped, paymentMethod, channel, discount, outletName: activeOutlet, reference };
     } catch (err) {
       flash('Could not record the sale: ' + (err instanceof Error ? err.message : 'network error'));
       return null;
@@ -519,6 +520,7 @@ export function AdminApp() {
     payments: <PaymentsPage flash={flash} />,
     audit: <AuditPage flash={flash} />,
     customers: <CustomersPage query={query} setQuery={setQuery} flash={flash} />,
+    staff: <StaffRecordsPage flash={flash} />,
     loyalty: <LoyaltyPage flash={flash} />,
     feedback: <FeedbackPage flash={flash} />,
     reviews: <ReviewsPage flash={flash} canDelete={portal?.key === 'super-admin'} />,

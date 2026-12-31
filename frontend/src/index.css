@@ -6661,3 +6661,17 @@ body { min-width:320px; }
   .review-actions { flex-direction: column-reverse; }
   .review-actions button { width: 100%; }
 }
+@media print {
+  .chef-pos-receipt { width: 80mm; min-width: 80mm; max-width: 80mm; padding: 10px; font-size: 12px; line-height: 1.4; border: none; box-shadow: none; border-radius: 0; background: #fff; }
+  .chef-pos-receipt-overlay { position: static; background: transparent; }
+  .chef-pos-receipt-icon, .chef-pos-receipt-note, .chef-pos-submit, .chef-pos-next { display: none !important; }
+  .chef-pos-receipt-total { border-top: 2px solid #27231F; padding-top: 8px; margin-top: 8px; }
+  body { background: #fff; }
+  .chef-pos-receipt-meta { border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 6px; font-size: 11px; }
+  .chef-pos-receipt-meta div { display: flex; justify-content: space-between; }
+  .chef-pos-receipt h3 { font-size: 16px; margin: 6px 0; text-transform: uppercase; letter-spacing: 1px; }
+  .chef-pos-receipt span, .chef-pos-receipt b { font-size: 12px; }
+  .chef-pos-receipt-total span { font-size: 12px; font-weight: 600; }
+  .chef-pos-receipt-total strong { font-size: 16px; }
+  .chef-pos-drawer-items { page-break-inside: avoid; }
+}
