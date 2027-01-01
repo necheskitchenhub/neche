@@ -10,10 +10,6 @@ const money = (n: number) => '₦' + Math.round(Number(n) || 0).toLocaleString('
 const statusClass = (s?: string) => String(s || 'new').toLowerCase().replace(/ /g, '-');
 const ETA_PRESETS = [15, 20, 30, 45, 60];
 
-// Module-level (not localStorage): survives in-app remounts but resets on a full
-// page reload/refresh/login so incoming orders re-announce after the chef returns.
-const notifiedNewOrdersThisSession = new Set<string>();
-
 function formatEtaBadge(estimatedReadyAt?: string | null, nowMs = Date.now()) {
   if (!estimatedReadyAt) return '';
   const target = new Date(estimatedReadyAt);
@@ -101,13 +97,7 @@ export function ChefPortal({
       try {
         const rows = await ordersApi.notifications();
         const newOrders = rows.filter((o) => o.status === 'New');
-        const due: string[] = [];
-        for (const o of newOrders) {
-          const key = o.id || o.tracking_code || '';
-          if (!key || notifiedNewOrdersThisSession.has(key)) continue;
-          notifiedNewOrdersThisSession.add(key);
-          due.push(o.tracking_code || o.id);
-        }
+        const due = newOrders.map((o) => o.tracking_code || o.id).filter(Boolean);
         if (due.length > 0) {
           await announceOrderCycle(due, 'incoming');
         }
