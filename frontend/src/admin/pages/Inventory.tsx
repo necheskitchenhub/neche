@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Save, Trash2, AlertTriangle } from 'lucide-react';
+import { Plus, Save, Trash2, AlertTriangle, Download } from 'lucide-react';
 import { inventoryApi, outletsApi } from '../../lib/api';
 import type { InventoryItem, StockItem } from '../../types/admin';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 type InventoryProps = { flash: (msg: string) => void };
 
@@ -127,6 +129,42 @@ export function InventoryPage({ flash }: InventoryProps) {
     return alerts;
   }, [stock, outlets, items]);
 
+  const downloadLowStockPdf = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    let firstPage = true;
+    for (const outlet of outlets) {
+      const rows: any[] = [];
+      for (const item of items) {
+        const s = stockFor(item.id, outlet.id);
+        const available = s ? Number(s.qty || 0) : 0;
+        const required = s ? Number(s.min_level || 0) : 0;
+        if (required > 0 && available < required) {
+          rows.push([item.name, item.unit, required, available, required - available]);
+        }
+      }
+      if (rows.length === 0) continue;
+      if (!firstPage) doc.addPage();
+      firstPage = false;
+      doc.setFontSize(14);
+      doc.text(`Low Stock Report — ${outlet.name}`, 14, 16);
+      doc.setFontSize(10);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 22);
+      autoTable(doc, {
+        startY: 28,
+        head: [['Item', 'Unit', 'Required', 'Available', 'To Order']],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [18, 99, 68], textColor: [255, 255, 255] },
+        styles: { fontSize: 9 },
+      });
+    }
+    if (firstPage) {
+      flash('No low-stock items found.');
+      return;
+    }
+    doc.save('low-stock-report.pdf');
+  };
+
   return (
     <div className="page-content">
       <div className="page-actions">
@@ -137,6 +175,9 @@ export function InventoryPage({ flash }: InventoryProps) {
         </div>
         <button className="primary-btn" type="button" onClick={addItem} disabled={loading}>
           <Plus size={15} /> Add inventory item
+        </button>
+        <button className="primary-btn" type="button" onClick={downloadLowStockPdf} disabled={loading || lowStock.length === 0} style={{ marginLeft: 8 }}>
+          <Download size={15} /> Download low-stock report (PDF)
         </button>
       </div>
 

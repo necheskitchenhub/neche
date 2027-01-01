@@ -40,7 +40,7 @@ export function HomePage({
   content,
 }: HomePageProps) {
   const categories = ['All', ...Array.from(new Set(foods.map((f) => f.category)))];
-  const outletNames = outlets && outlets.length ? outlets.map((o) => o.name) : ['UI Main Gate', 'UI Second Gate'];
+  const outletNames = outlets && outlets.length ? outlets.map((o) => o.name) : [];
   const popular = foods.filter(f => f.popular);
   const filtered = foods.filter(
     food =>

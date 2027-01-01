@@ -1,11 +1,18 @@
 let speakingQueue: string[] = [];
 let speaking = false;
 
+type AlarmMode = 'incoming' | 'ready';
+
 /** Play a single order alarm: beep + vibration + notification + speech. */
-export function playOrderAlarm(code?: string | null, options?: { speak?: boolean; notify?: boolean }) {
+export function playOrderAlarm(code?: string | null, options?: { speak?: boolean; notify?: boolean; mode?: AlarmMode }) {
   const speak = options?.speak !== false;
   const notify = options?.notify !== false;
+  const mode: AlarmMode = options?.mode || 'ready';
   if (typeof window === 'undefined') return;
+
+  const message = mode === 'incoming'
+    ? (code ? `Incoming order ${code}. Please prepare it now.` : 'Incoming order. Please prepare it now.')
+    : (code ? `Order ${code} is supposed to be ready now.` : 'An order is supposed to be ready now.');
 
   try {
     const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -41,10 +48,10 @@ export function playOrderAlarm(code?: string | null, options?: { speak?: boolean
 
   try {
     if (notify && 'Notification' in window && Notification.permission === 'granted') {
-      new Notification('Order ready', {
-        body: code ? `Order ${code} is supposed to be ready now.` : 'An order is supposed to be ready now.',
+      new Notification(mode === 'incoming' ? 'Incoming order' : 'Order ready', {
+        body: message,
         icon: '/logo.png',
-        tag: code ? `order-ready-${code}` : 'order-ready',
+        tag: code ? `order-${mode}-${code}` : 'order',
       });
     }
   } catch {
@@ -53,7 +60,7 @@ export function playOrderAlarm(code?: string | null, options?: { speak?: boolean
 
   try {
     if (speak && 'speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(code ? `Order ${code} is supposed to be ready now.` : 'An order is supposed to be ready now.');
+      const utterance = new SpeechSynthesisUtterance(message);
       utterance.rate = 1;
       utterance.pitch = 1;
       window.speechSynthesis.cancel();
@@ -65,16 +72,25 @@ export function playOrderAlarm(code?: string | null, options?: { speak?: boolean
 }
 
 /** Announce order codes one at a time, beep + speech for each, then repeat. */
-export async function announceOrderCycle(codes: string[]) {
+export async function announceOrderCycle(codes: string[], mode: AlarmMode = 'ready') {
   if (typeof window === 'undefined' || codes.length === 0) return;
   if (speaking) return; // a cycle is already running
   speaking = true;
   try {
     for (const code of codes) {
       // Re-check each iteration: the order may have been dispatched already.
-      playOrderAlarm(code);
-      await waitForSpeechIdle();
-      await new Promise((r) => setTimeout(r, 600));
+      if (mode === 'incoming') {
+        // Repeat the full incoming alarm 3 times.
+        for (let rep = 0; rep < 3; rep += 1) {
+          playOrderAlarm(code, { mode });
+          await waitForSpeechIdle();
+          await new Promise((r) => setTimeout(r, rep < 2 ? 900 : 1200));
+        }
+      } else {
+        playOrderAlarm(code, { mode });
+        await waitForSpeechIdle();
+        await new Promise((r) => setTimeout(r, 600));
+      }
     }
   } finally {
     speaking = false;

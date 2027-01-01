@@ -10,6 +10,10 @@ const money = (n: number) => '₦' + Math.round(Number(n) || 0).toLocaleString('
 const statusClass = (s?: string) => String(s || 'new').toLowerCase().replace(/ /g, '-');
 const ETA_PRESETS = [15, 20, 30, 45, 60];
 
+// Module-level (not localStorage): survives in-app remounts but resets on a full
+// page reload/refresh/login so incoming orders re-announce after the chef returns.
+const notifiedNewOrdersThisSession = new Set<string>();
+
 function formatEtaBadge(estimatedReadyAt?: string | null, nowMs = Date.now()) {
   if (!estimatedReadyAt) return '';
   const target = new Date(estimatedReadyAt);
@@ -46,7 +50,6 @@ export function ChefPortal({
   const [etaSaving, setEtaSaving] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const cycleTimerRef = useRef<number | null>(null);
-  const notifiedNewOrderRef = useRef<Set<string>>(new Set());
   const { user } = useAuth();
 
   useEffect(() => {
@@ -101,12 +104,12 @@ export function ChefPortal({
         const due: string[] = [];
         for (const o of newOrders) {
           const key = o.id || o.tracking_code || '';
-          if (!key || notifiedNewOrderRef.current.has(key)) continue;
-          notifiedNewOrderRef.current.add(key);
+          if (!key || notifiedNewOrdersThisSession.has(key)) continue;
+          notifiedNewOrdersThisSession.add(key);
           due.push(o.tracking_code || o.id);
         }
         if (due.length > 0) {
-          await announceOrderCycle(due);
+          await announceOrderCycle(due, 'incoming');
         }
       } catch {
         /* poll failures are silent — the kitchen UI still works offline */

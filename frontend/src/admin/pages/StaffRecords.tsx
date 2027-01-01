@@ -46,34 +46,34 @@ export function StaffRecordsPage({ flash }: { flash: (message: string) => void }
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
+  const load = () => {
+    setLoading(true);
     authApi.staff().then((res) => {
-      if (cancelled) return;
       const list = Array.isArray(res) ? res : (res as any)?.staff || [];
-      const mapped: StaffRow[] = list.map((s: any) => ({
-        id: String(s.id || ''),
-        name: String(s.name || 'Staff'),
-        email: String(s.email || ''),
-        phone: String(s.phone || ''),
-        role: String(s.role || 'staff'),
-        outlet: String(s.outlet_name || '—'),
-        active: s.active !== false,
-        orders: Number(s.orders_count || s.total_orders || 0),
-        total: Number(s.total_spent || s.total || 0),
-        lastActive: (s.last_active_at || s.last_login_at || null) as string | null,
-      }));
+      const mapped: StaffRow[] = list
+        .filter((s: any) => ['chef', 'dispatch'].includes(String(s.role || '')))
+        .map((s: any) => ({
+          id: String(s.id || ''),
+          name: String(s.name || 'Staff'),
+          email: String(s.email || ''),
+          phone: String(s.phone || ''),
+          role: String(s.role || 'staff'),
+          outlet: String(s.outlet_name || '—'),
+          active: s.active !== false,
+          orders: Number(s.orders_count || s.total_orders || 0),
+          total: Number(s.total_spent || s.total || 0),
+          lastActive: (s.last_active_at || s.last_login_at || null) as string | null,
+        }));
       setRows(mapped);
       setLoading(false);
     }).catch((err) => {
-      if (!cancelled) {
-        setRows([]);
-        setLoading(false);
-        flash('Could not load staff records: ' + (err instanceof Error ? err.message : 'network error'));
-      }
+      setRows([]);
+      setLoading(false);
+      flash('Could not load staff records: ' + (err instanceof Error ? err.message : 'network error'));
     });
-    return () => { cancelled = true; };
-  }, [flash]);
+  };
+
+  useEffect(() => { load(); }, [flash]);
 
   const filtered = rows.filter((r) => {
     const q = search.toLowerCase();

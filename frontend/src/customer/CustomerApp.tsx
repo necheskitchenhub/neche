@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+﻿import { useMemo, useState, useEffect, useRef } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -33,95 +33,8 @@ import { WhatsAppJoinPopup, useWhatsAppPopup } from '../shared/WhatsAppJoinPopup
 import { OnboardingGuide, useOnboarding } from '../shared/OnboardingGuide';
 import { SupportWidget } from '../shared/SupportWidget';
 
-const foods: Food[] = [
-  {
-    id: 1,
-    name: 'Jollof Rice & Chicken',
-    description: 'Smoky party jollof, grilled chicken and fresh slaw.',
-    price: 4200,
-    category: 'Rice',
-    tag: 'Bestseller',
-    image:
-      'https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?auto=format&fit=crop&w=900&q=85',
-    popular: true,
-  },
-  {
-    id: 2,
-    name: 'Ofada Rice & Ayamase',
-    description: 'Local ofada rice with our signature green pepper sauce.',
-    price: 4800,
-    category: 'Rice',
-    image:
-      'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=85',
-    popular: true,
-  },
-  {
-    id: 3,
-    name: 'Fried Rice & Turkey',
-    description: 'Colourful vegetable fried rice with tender turkey.',
-    price: 5200,
-    category: 'Rice',
-    tag: 'Popular',
-    image:
-      'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    id: 4,
-    name: 'Chicken Shawarma',
-    description: 'Warm flatbread, seasoned chicken, crunchy vegetables.',
-    price: 3500,
-    category: 'Small chops',
-    image:
-      'https://images.unsplash.com/photo-1529006557810-274b9b2fc783?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    id: 5,
-    name: 'Peppered Gizzard',
-    description: 'Sautéed gizzard tossed in a rich pepper mix.',
-    price: 3000,
-    category: 'Small chops',
-    image:
-      'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    id: 6,
-    name: 'Pounded Yam & Egusi',
-    description: 'Soft pounded yam served with rich melon seed soup.',
-    price: 5500,
-    category: 'Swallow',
-    image:
-      'https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    id: 7,
-    name: 'Amala & Ewedu',
-    description: 'Classic amala with ewedu, gbegiri and stew.',
-    price: 4500,
-    category: 'Swallow',
-    image:
-      'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    id: 8,
-    name: 'Zobo',
-    description: 'Chilled hibiscus drink with a hint of ginger.',
-    price: 1000,
-    category: 'Drinks',
-    image:
-      'https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    id: 9,
-    name: 'Chapman',
-    description: 'Our refreshing Nigerian fruit cocktail.',
-    price: 1800,
-    category: 'Drinks',
-    image:
-      'https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=900&q=85',
-  },
-];
 
-const money = (n: number) => '₦' + n.toLocaleString('en-NG');
+const money = (n: number) => 'â‚¦' + n.toLocaleString('en-NG');
 const categories = ['All', 'Rice', 'Swallow', 'Small chops', 'Drinks'];
 
 export function CustomerApp() {
@@ -135,7 +48,8 @@ export function CustomerApp() {
     : false;
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
-  const [foodsState, setFoodsState] = useState<Food[]>(foods);
+  const [foodsState, setFoodsState] = useState<Food[]>([]);
+  const [menuLoading, setMenuLoading] = useState(true);
   const [outlets, setOutlets] = useState<OutletOption[]>([]);
   const [siteContent, setSiteContent] = useState<SiteContent>(() => getSiteContent());
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -228,11 +142,12 @@ export function CustomerApp() {
         if (cancelled) return;
         const available = (menu || []).filter((m) => m.available !== false);
         setFoodsState(available.map(mapMenuItemToFood));
+        setMenuLoading(false);
         if (outletList && outletList.length) {
           const active = outletList.filter((o) => !o.archived_at && o.status !== 'Archived');
           setOutlets(active.map((o) => ({ id: o.id, name: o.name, address: o.address, phone: o.phone, hours: o.hours, status: o.status })));
         }
-      } catch { /* offline/demo fallback stays active */ }
+      } catch { /* wait for reload if offline */ }
       try {
         const content = await loadSiteContent();
         if (!cancelled) setSiteContent(content);
@@ -363,7 +278,7 @@ export function CustomerApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fresh checkout every time the checkout page is entered — never show a
+  // Fresh checkout every time the checkout page is entered â€” never show a
   // stale receipt from a previous order.
   useEffect(() => {
     if (location.pathname === '/checkout') {
@@ -531,7 +446,7 @@ export function CustomerApp() {
     <div className="site-shell">
       <div className="top-strip">
         <span>
-          <span>🔥</span> Freshly prepared. Always worth the wait.
+          <span>ðŸ”¥</span> Freshly prepared. Always worth the wait.
         </span>
         <span className="strip-right">
           Serving the University of Ibadan community
@@ -566,7 +481,7 @@ export function CustomerApp() {
                   setMobileMenu(false);
                 }}
               >
-                Drop a review <span>↗</span>
+                Drop a review <span>â†—</span>
               </button>
               <button
                 className="nav-track"
@@ -575,7 +490,7 @@ export function CustomerApp() {
                   setMobileMenu(false);
                 }}
               >
-                Track an order <span>↗</span>
+                Track an order <span>â†—</span>
               </button>
             </>
           )}
@@ -585,7 +500,7 @@ export function CustomerApp() {
               className="account-btn"
               onClick={() => user ? setAccountOpen((v) => !v) : navigate('/login')}
             >
-              <span>👤</span>
+              <span>ðŸ‘¤</span>
               <span>{user ? user.name.split(' ')[0] : 'Account'}</span>
             </button>
             {user && accountOpen && (
@@ -613,7 +528,7 @@ export function CustomerApp() {
               onClick={() => setMobileMenu(!mobileMenu)}
               aria-label="Toggle navigation"
             >
-              {mobileMenu ? <X /> : <span>☰</span>}
+              {mobileMenu ? <X /> : <span>â˜°</span>}
             </button>
           )}
         </div>
@@ -622,7 +537,7 @@ export function CustomerApp() {
       <main>
         {notice && (
           <div className={`toast${isExiting ? ' exit' : ''}`} role="status">
-            <span>✓</span>
+            <span>âœ“</span>
             {notice}
             <button onClick={() => setNotice('')}>
               <X size={15} />
@@ -802,10 +717,10 @@ export function CustomerApp() {
               navigate(accountHome);
             }} />}
           />
-          <Route path="/dashboard" element={!ready ? <p className="customer-account-loading">Loading your account…</p> : user?.role === 'customer' ? <DashboardPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
-          <Route path="/orders" element={!ready ? <p className="customer-account-loading">Loading your account…</p> : user?.role === 'customer' ? <OrdersPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
-          <Route path="/loyalty" element={!ready ? <p className="customer-account-loading">Loading your account…</p> : user?.role === 'customer' ? <LoyaltyPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
-          <Route path="/account" element={!ready ? <p className="customer-account-loading">Loading your account…</p> : user?.role === 'customer' ? <AccountPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard" element={!ready ? <p className="customer-account-loading">Loading your accountâ€¦</p> : user?.role === 'customer' ? <DashboardPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
+          <Route path="/orders" element={!ready ? <p className="customer-account-loading">Loading your accountâ€¦</p> : user?.role === 'customer' ? <OrdersPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
+          <Route path="/loyalty" element={!ready ? <p className="customer-account-loading">Loading your accountâ€¦</p> : user?.role === 'customer' ? <LoyaltyPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
+          <Route path="/account" element={!ready ? <p className="customer-account-loading">Loading your accountâ€¦</p> : user?.role === 'customer' ? <AccountPage /> : user ? <Navigate to={`/admin/${user.role}`} replace /> : <Navigate to="/login" replace />} />
           <Route path="*" element={<Navigate to={accountHome} replace />} />
         </Routes>
       </main>
@@ -817,7 +732,7 @@ export function CustomerApp() {
             <span>{money(subtotal)}</span>
           </div>
           <button className="floating-cart-btn" onClick={() => navigate('/cart')}>
-            Checkout <span>→</span>
+            Checkout <span>â†’</span>
           </button>
         </div>
       )}
@@ -841,15 +756,15 @@ export function CustomerApp() {
             </p>
             <div className="socials">
               <a href="#" aria-label="Instagram">
-                <span>📷</span>
+                <span>ðŸ“·</span>
               </a>
               <a href="#" aria-label="Facebook">
-                <span>📘</span>
+                <span>ðŸ“˜</span>
               </a>
             </div>
           </div>
           <div className="footer-bottom">
-            <span>© 2026 Neche's Kitchen. All rights reserved.</span>
+            <span>Â© 2026 Neche's Kitchen. All rights reserved.</span>
             <span>Made for good food lovers at UI.</span>
           </div>
         </footer>

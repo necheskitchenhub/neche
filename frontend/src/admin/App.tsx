@@ -90,63 +90,7 @@ import { useAuth } from '../lib/AuthContext';
 import { ordersApi, menuApi, outletsApi, notificationsApi, paymentsApi, mapApiOrder, mapMenuItemToAdmin, isUuid } from '../lib/api';
 import type { ApiNotification } from '../lib/api';
 
-const initialOrders: Order[] = [
-  {
-    id: 'NK-2048',
-    customer: 'Tomi Adebayo',
-    items: 'Jollof rice, chicken, plantain',
-    total: 6800,
-    status: 'Preparing',
-    channel: 'Website',
-    time: '10:42 AM',
-    outlet: 'UI Main Gate',
-    date: new Date().toISOString().slice(0, 10),
-  },
-  {
-    id: 'NK-2047',
-    customer: 'Damilola James',
-    items: 'Ofada rice & ayamase',
-    total: 5200,
-    status: 'Ready',
-    channel: 'WhatsApp',
-    time: '10:36 AM',
-    outlet: 'UI Main Gate',
-    date: new Date().toISOString().slice(0, 10),
-  },
-  {
-    id: 'NK-2046',
-    customer: 'Favour Okeke',
-    items: 'Fried rice, turkey',
-    total: 7500,
-    status: 'Out for delivery',
-    channel: 'Website',
-    time: '10:28 AM',
-    outlet: 'UI Second Gate',
-    date: new Date().toISOString().slice(0, 10),
-  },
-  {
-    id: 'NK-2045',
-    customer: 'Chisom Nwosu',
-    items: 'Pounded yam & egusi',
-    total: 6100,
-    status: 'Completed',
-    channel: 'Walk-in',
-    time: '10:14 AM',
-    outlet: 'UI Second Gate',
-    date: new Date().toISOString().slice(0, 10),
-  },
-  {
-    id: 'NK-2044',
-    customer: 'Kehinde Bello',
-    items: 'Native rice, beef',
-    total: 4800,
-    status: 'Completed',
-    channel: 'Website',
-    time: '9:58 AM',
-    outlet: 'UI Main Gate',
-    date: new Date().toISOString().slice(0, 10),
-  },
-];
+const initialOrders: Order[] = [];
 
 const menuItems: MenuItem[] = [
   { name: 'Smoky party jollof', category: 'Rice meals', price: 3200, description: 'Long-grain jollof, signature smoky flavour', tag: 'Bestseller' },
@@ -174,6 +118,50 @@ export function AdminApp() {
   const location = useLocation();
   const { user, logout } = useAuth();
   const [orders, setOrders] = useState(initialOrders);
+  const seenOrderIds = useRef<Set<string>>(new Set());
+  const alertInitialized = useRef(false);
+
+  // Incoming order alert: 3 rings + speech "incoming order please" for each
+  // new order (status New / awaiting prep) that arrives while the portal is
+  // open. Skips the first load so existing orders don't trigger it.
+  useEffect(() => {
+    if (!orders.length) return;
+    if (!alertInitialized.current) {
+      orders.forEach((o) => seenOrderIds.current.add(o.id));
+      alertInitialized.current = true;
+      return;
+    }
+    const fresh = orders.filter((o) => !seenOrderIds.current.has(o.id));
+    if (!fresh.length) return;
+    if (document.hidden) {
+      fresh.forEach((o) => seenOrderIds.current.add(o.id));
+      return;
+    }
+    fresh.forEach((o) => seenOrderIds.current.add(o.id));
+    const isNewOrder = fresh.some((o) => o.status === 'New' || o.status === 'Preparing');
+    if (!isNewOrder) return;
+    const speech = window.speechSynthesis;
+    if (speech) {
+      const utter = new SpeechSynthesisUtterance('Incoming order please.');
+      utter.rate = 1;
+      utter.pitch = 1;
+      speech.cancel();
+      speech.speak(utter);
+    }
+    for (let i = 0; i < 3; i += 1) {
+      window.setTimeout(() => {
+        try {
+          const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.frequency.value = i % 2 === 0 ? 880 : 660;
+          gain.gain.value = 0.15;
+          osc.start(); osc.stop(ctx.currentTime + 0.12);
+        } catch { /* ignore */ }
+      }, i * 400);
+    }
+  }, [orders]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const [ordersDate, setOrdersDate] = useState(new Date().toISOString().slice(0, 10));
@@ -591,10 +579,9 @@ export function AdminApp() {
               <span>Total due</span>
               <strong>{money(cartTotal)}</strong>
             </div>
-            <button className="primary-btn full-btn" onClick={() => void createOrder()}>
-              <span>→</span> Place order
-            </button>
-            <small className="demo-note">Demo checkout · Live payment integration will be connected securely through the backend.</small>
+              <button className="primary-btn full-btn" onClick={() => void createOrder()}>
+                <span>→</span> Place order
+              </button>
           </div>
         </div>
       )}

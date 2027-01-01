@@ -8,13 +8,15 @@ type LoyaltyProps = {
 
 export function LoyaltyPage({ flash }: LoyaltyProps) {
   const [live, setLive] = useState<{ members: number; outstanding: number; redemptions: number } | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let cancelled = false;
     customersApi.loyalty().then((res) => {
       if (cancelled) return;
       const s = res.stats as { members?: number; points_outstanding?: number; redemptions?: number };
       setLive({ members: Number(s.members) || 0, outstanding: Number(s.points_outstanding) || 0, redemptions: Number(s.redemptions) || 0 });
-    }).catch(() => { /* offline demo figures remain */ });
+      setLoading(false);
+    }).catch(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
   return (
@@ -35,10 +37,10 @@ export function LoyaltyPage({ flash }: LoyaltyProps) {
         </div>
       </div>
       <div className="stat-grid compact-stats">
-        <div className="stat-card"><span>Members enrolled</span><strong>{(live ? live.members : 842).toLocaleString('en-NG')}</strong><small>{live ? 'Live from customer book' : '65.5% of customers'}</small></div>
-        <div className="stat-card"><span>Points outstanding</span><strong>{(live ? live.outstanding : 18420).toLocaleString('en-NG')}</strong><small>{live ? 'Across all members' : 'This month'}</small></div>
-        <div className="stat-card"><span>Referrals made</span><strong>126</strong><small className="positive">↑ 14.6%</small></div>
-        <div className="stat-card"><span>Rewards redeemed</span><strong>{live ? live.redemptions.toLocaleString('en-NG') : 94}</strong><small>{live ? 'Point deductions recorded' : 'This month'}</small></div>
+        <div className="stat-card"><span>Members enrolled</span><strong>{live ? live.members.toLocaleString('en-NG') : '—'}</strong><small>{live ? 'Live from customer book' : 'Loading…'}</small></div>
+        <div className="stat-card"><span>Points outstanding</span><strong>{live ? live.outstanding.toLocaleString('en-NG') : '—'}</strong><small>{live ? 'Across all members' : 'Loading…'}</small></div>
+        <div className="stat-card"><span>Referrals made</span><strong>{live ? '0' : '—'}</strong><small>{live ? 'Point deductions recorded' : 'Loading…'}</small></div>
+        <div className="stat-card"><span>Rewards redeemed</span><strong>{live ? live.redemptions.toLocaleString('en-NG') : '—'}</strong><small>{live ? 'Point deductions recorded' : 'Loading…'}</small></div>
       </div>
       <div className="bottom-grid">
         <section className="panel">

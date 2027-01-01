@@ -9,10 +9,7 @@ type LocationsPageProps = {
   title?: string;
 };
 
-const FALLBACK: OutletOption[] = [
-  { id: 'main', name: 'UI Main Gate', address: 'University of Ibadan, Ibadan, Oyo State', hours: 'Mon–Sat: 8:00 AM – 10:00 PM', status: 'Operating' },
-  { id: 'second', name: 'UI Second Gate', address: 'University of Ibadan, Ibadan, Oyo State', hours: 'Mon–Sat: 8:00 AM – 10:00 PM', status: 'Operating' },
-];
+const FALLBACK: OutletOption[] = [];
 
 export function LocationsPage({ outlet, setOutlet, outlets, title }: LocationsPageProps) {
   const navigate = useNavigate();

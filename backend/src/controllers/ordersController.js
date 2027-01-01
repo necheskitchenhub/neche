@@ -249,8 +249,8 @@ export async function createOrder(req, res) {
       entityId: order.id,
     });
   } else {
-    // POS walk-in sales are paid at the counter — skip kitchen workflow
-    // and mark the order complete immediately.
+    // POS walk-in sales are paid at the counter — skip the kitchen prep
+    // workflow but still deduct the recipe stock for THIS outlet only.
     await orderModel.transition({
       orderId: order.id,
       expectedStatus: 'New',
@@ -259,6 +259,12 @@ export async function createOrder(req, res) {
       actorId: req.user?.sub || null,
       actorName: req.user?.name || 'Staff',
       note: 'POS walk-in sale completed',
+      beforeUpdate: async (client) => {
+        const fresh = await orderModel.findById(order.id);
+        await deductForOrder(client, fresh, {
+          actor: { id: req.user?.sub, role: req.user?.role || 'staff', name: req.user?.name || 'Staff' },
+        });
+      },
     });
   }
   await recordOrderCustomer({ customerName: body.customer_name, customerPhone: body.customer_phone, customerEmail: body.customer_email, customerUserId: req.user?.role === 'customer' ? req.user.sub : null, total });

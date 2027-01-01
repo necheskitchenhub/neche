@@ -22,8 +22,33 @@ export const userModel = {
     return q.rows[0];
   },
   async listStaff() {
-    const q = await pool.query('SELECT id,name,email,role,phone,outlet_name,active,online_status,created_at FROM users ORDER BY created_at DESC');
-    return q.rows;
+    const q = await pool.query(
+      `SELECT id,name,email,role,phone,outlet_name,active,online_status,created_at FROM users ORDER BY created_at DESC`
+    );
+    const staff = q.rows;
+    if (!staff.length) return staff;
+    const ids = staff.map((s) => s.id);
+    const agg = await pool.query(
+      `SELECT o.accepted_by AS user_id, COUNT(*)::int AS orders,
+              COALESCE(SUM(o.total),0) AS sales
+       FROM orders o
+       WHERE o.accepted_by = ANY($1::uuid[])
+         AND o.status IN ('Delivered','Completed')
+       GROUP BY o.accepted_by
+       UNION ALL
+       SELECT o.rider_id AS user_id, COUNT(*)::int AS orders,
+              COALESCE(SUM(o.total),0) AS sales
+       FROM orders o
+       WHERE o.rider_id = ANY($1::uuid[])
+         AND o.status IN ('Delivered','Completed')
+       GROUP BY o.rider_id`,
+      [ids]
+    );
+    const byId = new Map(agg.rows.map((r) => [String(r.user_id), r]));
+    return staff.map((s) => {
+      const a = byId.get(String(s.id));
+      return { ...s, orders_count: a ? Number(a.orders) : 0, total_spent: a ? Number(a.sales) : 0 };
+    });
   },
   async update(id, fields) {
     // birth_month and birth_year are immutable after account creation.

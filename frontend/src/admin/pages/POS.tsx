@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { ArrowRight, Search, X, ShoppingBag, Printer, CheckCircle2, Minus, Plus, Phone, CreditCard, Store } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { MenuItem, Order } from '../../types/admin';
@@ -37,6 +37,12 @@ export function PosPage({ menuItems, category, setCategory, query, setQuery, car
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  useEffect(() => {
+    if (receipt) {
+      const t = setTimeout(() => window.print(), 500);
+      return () => clearTimeout(t);
+    }
+  }, [receipt]);
 
   const discountNum = Math.max(0, Math.min(Number(discount) || 0, cartTotal));
   const totalDue = Math.max(cartTotal - discountNum, 0);
@@ -118,7 +124,7 @@ export function PosPage({ menuItems, category, setCategory, query, setQuery, car
           <section className="chef-pos-drawer" role="dialog" aria-modal="true" aria-label="Walk-in checkout">
             <div className="chef-pos-drawer-head"><div><span>CASH & CARRY</span><h3>Checkout</h3><p>{cart.reduce((n, item) => n + item.qty, 0)} items selected</p></div><button onClick={() => setCartOpen(false)} aria-label="Close checkout"><X size={18} /></button></div>
             <div className="chef-pos-fields">
-              <label><span>Outlet</span><select value={outletName} onChange={(e) => setOutletName(e.target.value)}>{(outletNames.length ? outletNames : ['UI Main Gate', 'UI Second Gate']).map((o) => <option key={o}>{o}</option>)}</select></label>
+              <label><span>Outlet</span><select value={outletName} onChange={(e) => setOutletName(e.target.value)} disabled={outletNames.length <= 1}>{(outletNames.length ? outletNames : ['UI Main Gate', 'UI Second Gate']).map((o) => <option key={o}>{o}</option>)}</select>{outletNames.length <= 1 && <small>Fixed outlet</small>}</label>
               <label><span>Customer name <small>optional</small></span><input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="Walk-in customer" /></label>
               <label><span><Phone size={14} /> Customer phone</span><input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="08012345678" /></label>
               <label><span>Payment method</span><select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select></label>
@@ -153,11 +159,17 @@ export function PosPage({ menuItems, category, setCategory, query, setQuery, car
               <div><span>Channel</span><b>{receipt.channel}</b></div>
               <div><span>Payment</span><b>{receipt.paymentMethod}</b></div>
             </div>
-            <div><span>Items</span><b>{receipt.order.items}</b></div>
+            <div style={{ borderBottom: '1px solid #ccc', paddingBottom: 6, marginBottom: 6 }}>
+              {Array.isArray(receipt.order.items) ? receipt.order.items.map((it: any) => (
+                <div key={it.name} style={{ fontSize: 11, display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{it.qty}x {it.name}</span><strong>{money(it.price * it.qty)}</strong>
+                </div>
+              )) : <span>{receipt.order.items}</span>}
+            </div>
             {receipt.discount > 0 && <div><span>Discount</span><b>−{money(receipt.discount)}</b></div>}
             <div className="chef-pos-receipt-total"><span>Total paid</span><strong>{money(receipt.order.total)}</strong></div>
             <p className="chef-pos-receipt-note">Thank you for your purchase — Neche's Kitchen</p>
-            <button className="chef-pos-submit" onClick={() => window.print()}><Printer size={15} /> Print receipt</button>
+            <button className="chef-pos-submit" onClick={() => setTimeout(() => window.print(), 300)}><Printer size={15} /> Print receipt</button>
             <button className="chef-pos-next" onClick={() => { setReceipt(null); setCartOpen(false); flash?.('Ready for the next customer.'); }}>Done — next customer <ArrowRight size={15} /></button>
           </section>
         </div>
